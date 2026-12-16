@@ -376,7 +376,11 @@
       function ajouterSiChange(label, avant, apres) {
         if (avant === apres) return;
         var li = document.createElement('li');
-        li.innerHTML = label + ' : ' + (avant || '—') + ' &rarr; <strong>' + (apres || '—') + '</strong>';
+        /* SEC-CODEQL A : textes posés par textContent / createTextNode (les valeurs viennent des champs de la page). */
+        var fort = document.createElement('strong');
+        fort.textContent = apres || '—';
+        li.appendChild(document.createTextNode(label + ' : ' + (avant || '—') + ' → '));
+        li.appendChild(fort);
         liste.appendChild(li);
       }
       ajouterSiChange('Statut', statutAvant, statutApres);

@@ -1994,8 +1994,10 @@ def sauvegarder_modele_email(id_modele, nom, sujet, corps, variables='', categor
 
 def analyser_modele_email(sujet, corps, variables_connues=None):
     """Documentation retirée de la version publique."""
-    from jinja2 import Environment, BaseLoader, TemplateSyntaxError, meta, nodes
-    env = Environment(loader=BaseLoader())
+    from jinja2 import BaseLoader, TemplateSyntaxError, meta, nodes
+    from jinja2.sandbox import SandboxedEnvironment
+
+    env = SandboxedEnvironment(loader=BaseLoader())
     problemes = []
     for partie, texte in (('sujet', sujet or ''), ('corps', corps or '')):
         try:
@@ -2034,10 +2036,11 @@ def decrire_problemes_modele(problemes):
 
 def _rendre_textes(sujet, corps, contexte, variables_connues):
     """Documentation retirée de la version publique."""
-    from jinja2 import Environment, BaseLoader
+    from jinja2 import BaseLoader
+    from jinja2.sandbox import SandboxedEnvironment
     problemes = analyser_modele_email(sujet, corps, variables_connues)
     if not problemes:
-        env = Environment(loader=BaseLoader())
+        env = SandboxedEnvironment(loader=BaseLoader())
         try:
             return env.from_string(sujet).render(**contexte), env.from_string(corps).render(**contexte), []
         except Exception:

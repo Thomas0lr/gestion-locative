@@ -7,6 +7,8 @@ from tests._verrous_navigation_carte import verifier_verrous_navigation_carte
 import os
 import re
 import sqlite3
+
+import pytest
 from datetime import datetime
 
 from database import get_parametre, set_parametre
@@ -143,7 +145,8 @@ def test_post_bascule_niveau_persistance_et_redirect(app_test, db_test, monkeypa
         headers={"Referer": "http://localhost/cartographie-patrimoine"},
     )
     assert resp.status_code == 302
-    assert resp.headers["Location"] == "http://localhost/cartographie-patrimoine"
+
+    assert resp.headers["Location"] == "/cartographie-patrimoine"
     assert niveau_affichage_effectif() == "essentiel"
 
     resp2 = app_test.post("/affichage/basculer-niveau")
@@ -160,8 +163,17 @@ def test_post_bascule_densite_persistance_et_redirect(app_test, db_test, monkeyp
         headers={"Referer": "http://localhost/"},
     )
     assert resp.status_code == 302
-    assert resp.headers["Location"] == "http://localhost/"
+    assert resp.headers["Location"] == "/"
     assert densite_carte_effective() == "compact"
+
+@pytest.mark.parametrize("url", ["/affichage/basculer-niveau", "/affichage/basculer-densite"])
+def test_post_bascule_referent_d_un_autre_hote_donne_exactement_l_accueil(app_test, db_test, monkeypatch, url):
+    """Documentation retirée de la version publique."""
+    _monkeypatch_db(db_test, monkeypatch)
+    resp = app_test.post(url, headers={"Referer": "http://exemple.org/journal"})
+    assert resp.status_code == 302
+    assert resp.headers["Location"] == "/"
+    assert "exemple.org" not in resp.headers["Location"]
 
 def test_rendu_attribut_racine_niveau_sur_les_2_surfaces(app_test, db_test, monkeypatch):
     _monkeypatch_db(db_test, monkeypatch)

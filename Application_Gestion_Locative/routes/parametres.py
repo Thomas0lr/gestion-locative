@@ -3,7 +3,8 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 
 from routes._global_contextuel import contexte_global, portee_filtree, periode_dates
 from services.carte_interne import est_carte_interne, refus_carte_interne, verification_carte_interne
-from services.navigation_unifiee import destination_navigation
+from services.navigation_unifiee import destination_navigation, _url_locale
+from urllib.parse import urlsplit
 
 from database import (
     get_parametre, set_parametre, get_parametres_smtp,
@@ -127,13 +128,27 @@ def densite_carte_effective():
     """Documentation retirée de la version publique."""
     return _normaliser_densite_carte(get_parametre('densite_carte', DENSITE_CARTE_DEFAUT))
 
+def _retour_page_d_origine(defaut):
+    """Documentation retirée de la version publique."""
+    if not request.referrer:
+        return defaut
+    try:
+        cible = urlsplit(request.referrer)
+        origine = urlsplit(request.host_url)
+    except ValueError:
+        return defaut
+    if (cible.scheme, cible.netloc.lower()) != (origine.scheme, origine.netloc.lower()):
+        return defaut
+    local = cible.path + ('?' + cible.query if cible.query else '')
+    return _url_locale(local) or defaut
+
 @bp.route('/affichage/basculer-niveau', methods=['POST'])
 def basculer_niveau_affichage():
     """Documentation retirée de la version publique."""
     niveau_actuel = niveau_affichage_effectif()
     nouveau_niveau = 'essentiel' if niveau_actuel == 'complet' else 'complet'
     set_parametre('niveau_affichage', nouveau_niveau)
-    return redirect(request.referrer or url_for('dashboard.index'))
+    return redirect(_retour_page_d_origine(url_for('dashboard.index')))
 
 @bp.route('/affichage/basculer-densite', methods=['POST'])
 def basculer_densite_carte():
@@ -141,7 +156,7 @@ def basculer_densite_carte():
     densite_actuelle = densite_carte_effective()
     nouvelle_densite = 'compact' if densite_actuelle == 'confort' else 'confort'
     set_parametre('densite_carte', nouvelle_densite)
-    return redirect(request.referrer or url_for('dashboard.index'))
+    return redirect(_retour_page_d_origine(url_for('dashboard.index')))
 
 def _mode_suivi_normalise(mode, *, autoriser_vide=False):
     try:
@@ -585,9 +600,8 @@ def journal_purger():
 @bp.route('/journal/mode-suivi/<int:id_action>/retour', methods=['POST'])
 def journal_retour_mode_suivi(id_action):
     """Documentation retirée de la version publique."""
-    next_url = request.form.get('next') or url_for('parametres.journal_audit_page')
-    if not (next_url.startswith('/') and not next_url.startswith('//')):
-        next_url = url_for('parametres.journal_audit_page')
+
+    next_url = _url_locale(request.form.get('next')) or url_for('parametres.journal_audit_page')
 
     if request.form.get('confirmation_retour_mode_suivi') != '1':
         if request.method == 'POST' and est_carte_interne():

@@ -379,6 +379,14 @@
 
 {% block scripts %}
 <script>
+/* SEC-CODEQL A r2 : fonction UNIQUE d'échappement de ce gabarit (& < > " ' : texte comme attribut). Toute valeur
+   insérée dans la chaîne HTML des cartes de suggestions passe par elle. */
+function echapperHtmlRapp(valeur) {
+  return String(valeur == null ? '' : valeur)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 /* ─── Modal SUGGESTIONS de l'écran récapitulatif (même AJAX que rapprochement.html) ─── */
 (function () {
   const modalSugg = document.getElementById('modalSuggestionsRecap');
@@ -421,14 +429,14 @@
         '<div class="d-flex align-items-start justify-content-between gap-2">' +
         '<div class="flex-grow-1">' +
         '<span class="fw-semibold">' + scoreIcon(s.score) + ' ' +
-          '<span class="badge ' + badgeCls + ' me-1">' + s.score + '%</span>' +
-          (s.locataire || '—') + '</span>' +
-        '<span class="text-muted small ms-2">loyer ' + (s.mois || '—') + '</span>' +
+          '<span class="badge ' + badgeCls + ' me-1">' + parseInt(s.score, 10) + '%</span>' +
+          echapperHtmlRapp(s.locataire || '—') + '</span>' +
+        '<span class="text-muted small ms-2">loyer ' + echapperHtmlRapp(s.mois || '—') + '</span>' +
         ', attendu : <strong>' + fmt(s.montant_attendu) + '</strong>' +
-        '<div class="small text-muted mt-1"><i class="bi bi-info-circle me-1"></i>' + (s.raison || '') + '</div>' +
+        '<div class="small text-muted mt-1"><i class="bi bi-info-circle me-1"></i>' + echapperHtmlRapp(s.raison || '') + '</div>' +
         '</div>' +
         '<button class="btn btn-sm btn-primary btn-rapprocher flex-shrink-0" ' +
-          'data-id-transaction="' + s.id_transaction + '">' +
+          'data-id-transaction="' + echapperHtmlRapp(s.id_transaction) + '">' +
           '<i class="bi bi-link-45deg me-1"></i>Rapprocher' +
         '</button>' +
         '</div>' +
@@ -451,9 +459,13 @@
         form.dataset.carteFormulaire = 'vc05-' + new URL(form.action, document.baseURI).pathname;
         form.dataset.navFormulaire = form.dataset.carteFormulaire;
         form.dataset.carteEtatSaisie = 'propre';
-        form.innerHTML =
-          '<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">' +
-          '<input type="hidden" name="id_transaction" value="' + idTrans + '">';
+        /* SEC-CODEQL A : champs cachés créés par le DOM, jamais assemblés en HTML avec une valeur de la page. */
+        const champCsrf = document.createElement('input');
+        champCsrf.type = 'hidden'; champCsrf.name = 'csrf_token'; champCsrf.value = {{ csrf_token()|tojson }};
+        const champTransaction = document.createElement('input');
+        champTransaction.type = 'hidden'; champTransaction.name = 'id_transaction'; champTransaction.value = idTrans;
+        form.appendChild(champCsrf);
+        form.appendChild(champTransaction);
         const retour = document.createElement('input');
         retour.type = 'hidden'; retour.name = 'retour_liste'; retour.value = {{ vc05_retour_liste|tojson }};
         form.appendChild(retour);

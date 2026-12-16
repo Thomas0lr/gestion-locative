@@ -136,7 +136,9 @@ def test_g1_la_page_porte_toujours_le_champ_cache_des_propositions_en_centimes(a
     """Documentation retirée de la version publique."""
     _semis(db_test)
     html = app_test.get(f'/regularisation/{REG}/rapprochement').get_data(as_text=True)
-    assert re.search(r'<input type="hidden" name="montant_centimes" value="\$\{c\.montant_centimes\}">', html)
+
+    assert re.search(r'<input type="hidden" name="montant_centimes" value="\$\{echapperHtmlRegul\(String\(c\.montant_centimes\)\)\}">', html)
+    assert 'function echapperHtmlRegul(' in html
 
 def test_g1_une_ligne_sans_montant_poste_n_ecrit_rien(app_test, db_test):
     _semis(db_test)

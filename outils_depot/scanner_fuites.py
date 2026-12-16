@@ -159,7 +159,7 @@ def commune_signalee(ligne: str, m: re.Match, majuscules: bool, zone_requete: bo
         if arret and (apres == '' or (not apres.isalnum() and apres != '-')):
             return False
     return True
-RE_CHEMIN = re.compile(r'(?i)([A-Z]:(?:\\\\|\\|/)+Users(?:\\\\|\\|/)+[^\s"\'<>|*?]{1,80})')
+RE_CHEMIN = re.compile(r'(?i)([A-Z]:[\\/]+Users[\\/]+[^\s"\'<>|*?]{1,80})')
 # Provenance : une valeur dite venue du vrai dossier (voie B du 13/12/2026 : un tel marqueur bloque l'envoi, sauf
 # exception écrite LIGNE par ligne, ou phrase de protection admise par une exception de catégorie).
 RE_PROVENANCE = re.compile(r'(?i)(?:base\s+(?:de\s+)?(?:r[ée]elle|prod(?:uction)?)\b|vraie\s+base|base\s+du\s+bailleur'

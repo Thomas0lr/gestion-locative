@@ -629,6 +629,15 @@ function ajouterPosteLibre() {
   if (sec.classList.contains('d-none')) toggleVentilation();
 }
 
+// SEC-CODEQL A r2 : fonction UNIQUE d'échappement de ce gabarit (& < > " ' : texte comme attribut). Le libellé et la
+// catégorie d'une ligne peuvent venir des lignes lues par l'IA dans un décompte importé : tout ce qui est inséré dans
+// le HTML de `_ajouterLigne` passe par elle.
+function echapperHtmlLigne(valeur) {
+  return String(valeur == null ? '' : valeur)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 function _ajouterLigne(code, libelle, libre, parent, recuperable, nature) {
   // Mission P4 SM2 : parent (catégorie) et recuperable (flag) sont additifs.
   // Par défaut : pas de parent, ligne récupérable.
@@ -651,11 +660,11 @@ function _ajouterLigne(code, libelle, libre, parent, recuperable, nature) {
   div.dataset.parent = parent;
   div.style.paddingLeft = parent ? '18px' : '0';
   div.innerHTML = `
-    <input type="hidden" name="ligne_poste" value="${libre ? '_libre' : code}">
-    <input type="hidden" name="ligne_parent" value="${parent.replace(/"/g, '&quot;')}">
+    <input type="hidden" name="ligne_poste" value="${echapperHtmlLigne(libre ? '_libre' : code)}">
+    <input type="hidden" name="ligne_parent" value="${echapperHtmlLigne(parent)}">
     <div class="col-md-4">
       ${parent
-        ? `<span class="badge bg-secondary-subtle text-secondary me-1" title="Catégorie parent">${parent}</span>`
+        ? `<span class="badge bg-secondary-subtle text-secondary me-1" title="Catégorie parent">${echapperHtmlLigne(parent)}</span>`
         : ''
       }
       ${!recupFlag
@@ -663,8 +672,8 @@ function _ajouterLigne(code, libelle, libre, parent, recuperable, nature) {
         : ''
       }
       ${libre
-        ? `<input type="text" name="ligne_libelle" class="form-control form-control-sm d-inline-block" style="width:auto; min-width:180px;" placeholder="Libellé libre" value="${(libelle||'').replace(/"/g, '&quot;')}" required>`
-        : `<input type="text" name="ligne_libelle" class="form-control form-control-sm d-inline-block" style="width:auto; min-width:180px;" value="${libelle}" readonly>`
+        ? `<input type="text" name="ligne_libelle" class="form-control form-control-sm d-inline-block" style="width:auto; min-width:180px;" placeholder="Libellé libre" value="${echapperHtmlLigne(libelle)}" required>`
+        : `<input type="text" name="ligne_libelle" class="form-control form-control-sm d-inline-block" style="width:auto; min-width:180px;" value="${echapperHtmlLigne(libelle)}" readonly>`
       }
     </div>
     

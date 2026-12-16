@@ -40,6 +40,33 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_SECURE'] = os.environ.get('FLASK_ENV') == 'production'
 app.config['PERMANENT_SESSION_LIFETIME'] = 3600 * 8
 
+_HOTES_LOCAUX = frozenset({'127.0.0.1', 'localhost', '[::1]'})
+
+def _hote_est_local(hote):
+    """Documentation retirée de la version publique."""
+    hote = (hote or '').strip().lower()
+    if hote.startswith('['):
+        fin = hote.find(']')
+        if fin < 0:
+            return False
+        nom, reste = hote[:fin + 1], hote[fin + 1:]
+    else:
+        nom, separateur, port = hote.partition(':')
+        reste = separateur + port
+    if reste and not (reste.startswith(':') and reste[1:].isdigit()):
+        return False
+    return nom in _HOTES_LOCAUX
+
+@app.before_request
+def _refuser_hote_non_local():
+    try:
+        hote = request.host
+    except Exception:
+        hote = ''
+    if not _hote_est_local(hote):
+        return Response("Adresse refusée : cette application ne répond qu'en local (127.0.0.1 ou localhost).",
+                        status=400, mimetype='text/plain')
+
 try:
     from flask_wtf.csrf import CSRFProtect
     csrf = CSRFProtect(app)

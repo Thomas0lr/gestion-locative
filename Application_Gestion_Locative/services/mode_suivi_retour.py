@@ -8,7 +8,6 @@ from database import (
     normaliser_mode_suivi,
 )
 
-
 _CONFIGS = {
     'societe': {
         'table': 'societes',
@@ -30,7 +29,6 @@ _CONFIGS = {
     },
 }
 
-
 def _details_dict(detail):
     resultat = {}
     for morceau in str(detail or '').split(';'):
@@ -40,7 +38,6 @@ def _details_dict(detail):
         resultat[cle.strip()] = valeur.strip()
     return resultat
 
-
 def _normaliser_valeur(entite_type, valeur):
     config = _CONFIGS[entite_type]
     if config['autoriser_vide'] and str(valeur or '').strip() == 'heritage':
@@ -49,7 +46,6 @@ def _normaliser_valeur(entite_type, valeur):
         valeur,
         autoriser_vide=config['autoriser_vide'],
     )
-
 
 def _valeur_audit(detail, entite_type):
     config = _CONFIGS[entite_type]
@@ -61,18 +57,15 @@ def _valeur_audit(detail, entite_type):
     except ValueError:
         return None
 
-
 def _valeur_audit_affichee(entite_type, valeur):
     if entite_type == 'bien' and not valeur:
         return 'heritage'
     return valeur
 
-
 def _libelle_valeur(entite_type, valeur):
     if entite_type == 'bien' and not valeur:
         return "Heritage societe"
     return impact_mode_suivi(valeur)['label']
-
 
 def _dernier_audit_champ(entite_type, entite_id):
     config = _CONFIGS[entite_type]
@@ -91,7 +84,6 @@ def _dernier_audit_champ(entite_type, entite_id):
         """,
         (entite_type, str(entite_id), motif, motif),
     )
-
 
 def retour_mode_suivi_pour_audit(id_action):
     audit = fetchone(
@@ -164,14 +156,12 @@ def retour_mode_suivi_pour_audit(id_action):
         'raison': raison,
     }
 
-
 def enrichir_retours_mode_suivi(entries):
     for entry in entries:
         info = retour_mode_suivi_pour_audit(entry.get('id_action'))
         if info and info.get('applicable'):
             entry['retour_mode_suivi'] = info
     return entries
-
 
 def annuler_mode_suivi_depuis_audit(id_action, *, ip_source=''):
     info = retour_mode_suivi_pour_audit(id_action)
@@ -215,13 +205,10 @@ def annuler_mode_suivi_depuis_audit(id_action, *, ip_source=''):
         f"{info['apres_label']} -> {info['avant_label']}."
     )
 
-
 def _safe_next_url(next_url, defaut='/journal'):
-    next_url = str(next_url or '').strip()
-    if next_url.startswith('/') and not next_url.startswith('//'):
-        return next_url
-    return defaut
 
+    from services.navigation_unifiee import _url_locale
+    return _url_locale(str(next_url or '').strip()) or defaut
 
 def flasher_retour_mode_suivi(audit_id, *, next_url):
     info = retour_mode_suivi_pour_audit(audit_id)

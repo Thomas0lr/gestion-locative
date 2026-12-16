@@ -366,21 +366,21 @@ function proposerAuto() {
     candidats.forEach(c => {
       const couleur = c.score >= 85 ? 'text-success' : c.score >= 70 ? 'text-warning' : 'text-danger';
       html += `<tr>
-        <td><span class="badge bg-light text-dark border">${libelleTypeFlux(c.type_flux)}</span></td>
-        <td class="small font-monospace">${c.id_flux}</td>
-        <td class="small text-muted">${(c.libelle || '—').substring(0, 60)}</td>
-        <td class="text-end fw-semibold">${(c.montant_centimes / 100).toFixed(2)}</td>
-        <td class="text-center fw-bold ${couleur}">${c.score}</td>
+        <td><span class="badge bg-light text-dark border">${echapperHtmlRegul(libelleTypeFlux(c.type_flux))}</span></td>
+        <td class="small font-monospace">${echapperHtmlRegul(c.id_flux)}</td>
+        <td class="small text-muted">${echapperHtmlRegul((c.libelle || '—').substring(0, 60))}</td>
+        <td class="text-end fw-semibold">${(Number(c.montant_centimes) / 100).toFixed(2)}</td>
+        <td class="text-center fw-bold ${couleur}">${echapperHtmlRegul(String(c.score))}</td>
         <td>
           <form method="post"
                 action="{{ url_for('locatif.regularisation_rapprochement_creer', id_reg=reg.id_reg) }}" data-carte-formulaire="regularisation_rapprochement-7-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
 {% include '_navigation_champs.html' %}
             <input type="hidden" name="csrf_token" value="${getCsrf()}">
-            <input type="hidden" name="type_flux" value="${c.type_flux}">
-            <input type="hidden" name="id_flux" value="${c.id_flux}">
-            <input type="hidden" name="montant_centimes" value="${c.montant_centimes}">
+            <input type="hidden" name="type_flux" value="${echapperHtmlRegul(c.type_flux)}">
+            <input type="hidden" name="id_flux" value="${echapperHtmlRegul(c.id_flux)}">
+            <input type="hidden" name="montant_centimes" value="${echapperHtmlRegul(String(c.montant_centimes))}">
             <input type="hidden" name="methode" value="automatique">
-            <input type="hidden" name="score_confiance" value="${c.score}">
+            <input type="hidden" name="score_confiance" value="${echapperHtmlRegul(String(c.score))}">
             <button type="submit" class="btn btn-sm btn-outline-success">
               <i class="bi bi-link-45deg me-1"></i>Rapprocher
             </button>
@@ -400,6 +400,14 @@ function proposerAuto() {
 function getCsrf() {
   const el = document.querySelector('input[name="csrf_token"]');
   return el ? el.value : '';
+}
+
+// SEC-CODEQL A (alerte n° 15) : le libellé d'une ligne vient d'un relevé bancaire IMPORTÉ ; chaque valeur insérée dans
+// le HTML du tableau passe par cette fonction UNIQUE, qui échappe & < > " ' (texte comme attribut).
+function echapperHtmlRegul(valeur) {
+  return String(valeur == null ? '' : valeur)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // ── Mission R10 : libellés français des candidats de rapprochement générés
