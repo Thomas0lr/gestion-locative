@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Avis-Echeance_{{ loc['id_societe']|slug }}_{{ loc['id_locataire']|slug }}_{{ mois_label|slug }}</title>
+  <style>
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Arial',sans-serif; font-size:11pt; color:#1a1a1a; background:#fff; padding:2cm; }
+    .header { text-align:center; margin-bottom:2em; border-bottom:2px solid #1a2035; padding-bottom:1em; }
+    .header h1 { font-size:1.4em; text-transform:uppercase; letter-spacing:.1em; color:#1a2035; }
+    .header .sub { font-size:.9em; color:#555; margin-top:.4em; }
+    .section { margin-bottom:1.5em; }
+    .section h3 { font-size:.82em; text-transform:uppercase; letter-spacing:.08em; color:#555; border-bottom:1px solid #ddd; padding-bottom:.3em; margin-bottom:.7em; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:.5em 2em; }
+    .field label { font-size:.78em; color:#888; display:block; }
+    .field span { font-weight:600; }
+    .table { width:100%; border-collapse:collapse; }
+    .table th { background:#f4f6f9; padding:.6em .8em; text-align:left; font-size:.8em; text-transform:uppercase; }
+    .table td { padding:.6em .8em; border-bottom:1px solid #eee; }
+    .table .total-row td { font-weight:700; font-size:1.05em; background:#1a2035; color:#fff; }
+    .notice { background:#fef9e7; border:1px solid #f0c040; border-radius:5px; padding:.8em 1em; margin-top:1.5em; font-size:.82em; }
+    .footer { margin-top:2.5em; border-top:1px solid #eee; padding-top:.8em; font-size:.72em; color:#888; }
+    @media print {
+      body { padding:1cm; }
+      .no-print { display:none; }
+      @page { margin:1.5cm; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="no-print" style="text-align:center;margin-bottom:1.5em">
+  <a href="{{ url_for('avis_pdf', id_locataire=loc['id_locataire'], mois=mois) }}"
+     style="padding:.5em 1.5em;background:#059669;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;text-decoration:none;display:inline-block;">
+    📥 Télécharger PDF
+  </a>
+  <button onclick="window.print()" style="padding:.5em 1.5em;margin-left:1em;background:#1a2035;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+    🖨️ Imprimer
+  </button>
+  {% if loc.get('email_contact') %}
+  <form method="post" action="{{ url_for('avis_envoyer_email', id_locataire=loc['id_locataire']) }}"
+        style="display:inline-block;margin-left:1em;"
+        onsubmit='return confirm({{ ("Envoyer l'avis d'échéance par email à " ~ loc.email_contact ~ " ?")|tojson }})'>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="mois" value="{{ mois }}">
+    <button type="submit"
+            style="padding:.5em 1.5em;background:#2563eb;color:#fff;border:none;border-radius:6px;cursor:pointer;font-size:1em;">
+      ✉️ Envoyer par email
+    </button>
+  </form>
+  {% endif %}
+  <button onclick="window.close()" style="padding:.5em 1em;margin-left:.8em;border:1px solid #ddd;border-radius:6px;cursor:pointer;">Fermer</button>
+</div>
+
+<div class="header">
+  <h1>Avis d'Échéance de Loyer</h1>
+  <div class="sub">{{ mois_label }} — Émis le {{ today }}</div>
+</div>
+
+<div class="section">
+  <h3>Bailleur</h3>
+  <div class="grid">
+    <div class="field"><label>Société</label><span>{{ loc['nom_societe'] or '—' }}</span></div>
+    <div class="field"><label>Forme juridique</label><span>{{ loc['forme_juridique'] or '—' }}</span></div>
+    <div class="field"><label>Représentant légal</label><span>{{ loc['representant_legal'] or '—' }}</span></div>
+    {% if loc['siret'] %}<div class="field"><label>SIRET</label><span>{{ loc['siret'] }}</span></div>{% endif %}
+    <div class="field" style="grid-column:span 2"><label>Adresse</label><span>{{ loc['adresse_siege'] or '—' }}</span></div>
+  </div>
+</div>
+
+
+{% set use_gestionnaire_avis = loc.get('gestion_deleguee') and loc.get('gestionnaire_type_mandat') in ('Bail commercial exploitant', 'Convention résidence services') %}
+<div class="section">
+  {% if use_gestionnaire_avis %}
+  <h3>Destinataire — Gestionnaire / Exploitant</h3>
+  <div class="grid">
+    <div class="field"><label>Raison sociale</label><span>{{ loc['gestionnaire_nom'] }}</span></div>
+    {% if loc.get('gestionnaire_email') %}<div class="field"><label>Email</label><span>{{ loc['gestionnaire_email'] }}</span></div>{% endif %}
+    {% if loc.get('gestionnaire_adresse') %}<div class="field" style="grid-column:span 2"><label>Adresse</label><span>{{ loc['gestionnaire_adresse'] }}</span></div>{% endif %}
+    <div class="field" style="grid-column:span 2"><label>Bien loué</label><span>{{ loc['adresse_complete'] }}</span></div>
+    <div class="field"><label>Type</label><span>{{ loc['type_lot'] }}</span></div>
+    <div class="field"><label>Mandat</label><span>{{ loc['gestionnaire_type_mandat'] }}</span></div>
+  </div>
+  {% else %}
+  <h3>Locataire</h3>
+  <div class="grid">
+    <div class="field"><label>Identité</label><span>{{ loc['identite_complete'] }}{% if loc.get('co_titulaire_nom') %} et {{ loc['co_titulaire_nom'] }}{% endif %}</span></div>
+    {% if loc['email_contact'] %}<div class="field"><label>Email</label><span>{{ loc['email_contact'] }}</span></div>{% endif %}
+    <div class="field" style="grid-column:span 2"><label>Bien loué</label><span>{{ loc['adresse_complete'] }}</span></div>
+    <div class="field"><label>Type</label><span>{{ loc['type_lot'] }}</span></div>
+    <div class="field"><label>Régime</label><span>{{ loc['regime_location'] }}</span></div>
+    <div class="field"><label>Entrée dans les lieux</label><span>{{ loc['date_entree_bail'] or '—' }}</span></div>
+    <div class="field"><label>Échéance du bail</label><span>{{ loc['date_expiration_bail'] or '—' }}</span></div>
+  </div>
+  {% endif %}
+</div>
+
+<div class="section">
+  <h3>Détail de l'appel de loyer — {{ mois_label }}</h3>
+  <table class="table">
+    <thead>
+      <tr><th>Désignation</th><th style="text-align:right">Montant</th></tr>
+    </thead>
+    <tbody>
+      
+      {% if type_activite_lmnp and taux_tva %}
+        <tr>
+          <td>Loyer HT{% if loc['loyer_hc_indexe'] and loc['loyer_hc_indexe'] != loc['loyer_hc_bail'] %} <small style="color:#888">(indexé)</small>{% endif %}</td>
+          <td style="text-align:right">{{ loyer|montant_fr }}</td>
+        </tr>
+        <tr>
+          <td>TVA {{ "%.0f"|format(taux_tva) }}%</td>
+          <td style="text-align:right">{{ tva_centimes|montant_fr }}</td>
+        </tr>
+        <tr>
+          <td><strong>Loyer TTC</strong></td>
+          <td style="text-align:right"><strong>{{ loyer_ttc|montant_fr }}</strong></td>
+        </tr>
+      {% else %}
+        <tr>
+          <td>Loyer hors charges{% if loc['loyer_hc_indexe'] and loc['loyer_hc_indexe'] != loc['loyer_hc_bail'] %} <small style="color:#888">(loyer indexé)</small>{% endif %}</td>
+          <td style="text-align:right">{{ loyer|montant_fr }}</td>
+        </tr>
+      {% endif %}
+      <tr>
+        <td>Provision sur charges</td>
+        <td style="text-align:right">{{ charges|montant_fr }}</td>
+      </tr>
+    </tbody>
+    <tfoot>
+      {% set encaisse = encaisse if encaisse is defined and encaisse else 0 %}
+      {% if (report and report != 0) or encaisse > 0 %}
+      <tr>
+        <td style="font-weight:600; padding-top:.4em;">Sous-total avant report</td>
+        <td style="text-align:right; font-weight:600;">{{ total_brut|montant_fr }}</td>
+      </tr>
+      {% endif %}
+      {% if report and report != 0 %}
+      <tr>
+        {% if report < 0 %}
+          <td style="color:#059669">Report — Crédit locataire</td>
+          <td style="text-align:right; color:#059669; font-weight:600">
+            − {{ (-report)|montant_fr }}
+          </td>
+        {% else %}
+          <td style="color:#dc3545">Report — Arriéré</td>
+          <td style="text-align:right; color:#dc3545; font-weight:600">
+            + {{ report|montant_fr }}
+          </td>
+        {% endif %}
+      </tr>
+      {% endif %}
+      {% if encaisse > 0 %}
+      <tr>
+        <td style="color:#059669">Déjà réglé sur cette échéance</td>
+        <td style="text-align:right; color:#059669; font-weight:600">
+          − {{ encaisse|montant_fr }}
+        </td>
+      </tr>
+      {% endif %}
+      <tr class="total-row">
+        <td>TOTAL À RÉGLER</td>
+        <td style="text-align:right">{{ total|montant_fr }}</td>
+      </tr>
+    </tfoot>
+  </table>
+  {% if report and report != 0 %}
+  <div class="notice" style="margin-top:1em; background:#f8fafc; border-color:#cbd5e1;">
+    {% if report < 0 %}
+      <strong>Situation locataire :</strong>
+      un trop-perçu de {{ (-report)|montant_fr }} est déduit de cette échéance.
+    {% else %}
+      <strong>Situation locataire :</strong>
+      un arriéré de {{ report|montant_fr }} est ajouté à cette échéance.
+    {% endif %}
+    Montant net à régler pour {{ mois_label }} :
+    <strong>{{ total|montant_fr }}</strong>.
+  </div>
+  {% endif %}
+  
+  {% if type_activite_lmnp and taux_tva %}
+  <p style="margin-top:.5em; font-size:.78em; color:#666;">
+    TVA collectée au taux de {{ "%.0f"|format(taux_tva) }}%
+    {% if loc.get('num_tva') %} — N° TVA : {{ loc['num_tva'] }}{% endif %}
+  </p>
+  {% endif %}
+</div>
+
+<div class="section">
+  <h3>Dépôt de garantie</h3>
+  <div class="grid">
+    <div class="field"><label>Montant versé</label><span>{{ (loc['depot_garantie'] or 0)|montant_fr }}</span></div>
+    {% set _nb_mois_dg = loc['nb_mois_dg'] or 2 %}
+    <div class="field"><label>Correspondant à</label><span>{{ (_nb_mois_dg|int if _nb_mois_dg == _nb_mois_dg|int else ('%s'|format(_nb_mois_dg)).replace('.', ',')) }} mois de loyer</span></div>
+  </div>
+</div>
+
+<div class="notice">
+  <strong>Date limite de paiement :</strong> le {{ date_limite }}.<br>
+  Règlement par virement bancaire ou chèque à l'ordre de {{ loc['nom_societe'] or 'votre bailleur' }}.
+</div>
+
+<div class="footer">
+  {% if loc['type_lot'] == 'Local commercial' %}
+  Bail commercial — Art. L145-1 et suivants du Code de commerce.
+  {% else %}
+  Conformément à la loi n°89-462 du 6 juillet 1989 et au décret n°87-713 du 26 août 1987.
+  {% endif %}
+  Document généré automatiquement le {{ today }}.
+</div>
+
+
+{% if qr_base64 %}
+<div style="margin-top:2em; padding-top:1em; border-top:1px solid #ddd; display:flex; align-items:center; gap:1em;">
+  <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR authenticité"
+       style="width:80px; height:80px;" />
+  <div style="font-size:.7em; color:#888; line-height:1.4;">
+    <strong>Document authentifié</strong><br>
+    Scannez ce QR code pour vérifier l'authenticité de ce document.<br>
+    Code de vérification : {{ code_verification or 'non disponible' }}<br>
+    
+    ID : Avis-{{ mois }} — {{ today }}
+  </div>
+</div>
+{% endif %}
+</body>
+</html>

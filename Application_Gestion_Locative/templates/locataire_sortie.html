@@ -1,0 +1,500 @@
+{% extends 'base.html' %}
+{% block title %}Sortie — {{ loc['identite_complete'] }}{% endblock %}
+{% block page_title %}Enregistrer la sortie d'un locataire{% endblock %}
+{% block content %}
+
+{% include '_avertissement_prescription.html' %}
+{% if penalite_dg and penalite_dg['erreur'] %}
+<div class="alert alert-warning no-print">
+  <i class="bi bi-exclamation-triangle-fill me-2"></i>
+  <strong>Majoration de retard à calculer (Art. 22 loi 89-462)</strong><br>
+  {{ penalite_dg['erreur'] }}
+</div>
+{% elif penalite_dg and penalite_dg['hors_loi_89'] %}
+<div class="alert alert-secondary no-print">
+  <i class="bi bi-info-circle me-2"></i>
+  {{ penalite_dg['hors_loi_89'] }}
+</div>
+{% elif penalite_dg and penalite_dg['a_verifier'] %}
+<div class="alert alert-warning no-print">
+  <i class="bi bi-exclamation-triangle-fill me-2"></i>
+  <strong>Majoration de retard (Art. 22 loi 89-462)</strong><br>
+  {{ penalite_dg['a_verifier'] }}
+</div>
+{% elif penalite_dg %}
+<div class="alert alert-danger no-print">
+  <i class="bi bi-exclamation-triangle-fill me-2"></i>
+  <strong>Majoration de retard (Art. 22 loi 89-462)</strong><br>
+  Délai légal dépassé : <strong>{{ penalite_dg['nb_mois'] }} période(s) mensuelle(s) commencée(s)</strong>
+  depuis le {{ penalite_dg['date_limite_fr'] }}.<br>
+  Majoration due : <strong>{{ penalite_dg['majoration']|montant_fr }}</strong>
+  (10 % du loyer en principal × {{ penalite_dg['nb_mois'] }} période(s) mensuelle(s) commencée(s)).<br>
+  <strong>Montant total à restituer : {{ penalite_dg['total_a_restituer']|montant_fr }}</strong>
+  (net restant dû {{ penalite_dg['net_restant_du']|montant_fr }} + majoration).
+</div>
+{% endif %}
+
+
+<div class="d-flex align-items-center gap-2 mb-4 no-print">
+  <span class="badge bg-primary rounded-pill px-3 py-2">① Bilan</span>
+  <div style="height:2px;width:40px;background:#dee2e6"></div>
+  <span class="badge bg-secondary rounded-pill px-3 py-2">② Restitution DG</span>
+  <div style="height:2px;width:40px;background:#dee2e6"></div>
+  <span class="badge bg-secondary rounded-pill px-3 py-2">③ Confirmation</span>
+</div>
+
+{% set carte_cle = 'locataire_sortie:1:' ~ ((request.view_args or {}).values()|join(':')) %}
+<form method="post" data-carte-formulaire="{{ carte_cle }}" data-carte-etat-saisie="{{ 'refus' if request.args.get('carte_refus') == carte_cle else fiche_etat_saisie|default('propre') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="jeton_restitution" value="{{ jeton_restitution }}">
+<div class="row g-3">
+
+  
+  <div class="col-lg-6">
+
+    
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center gap-2">
+        <i class="bi bi-person-fill text-primary"></i>
+        <strong>{{ loc['identite_complete'] }}</strong>
+        <span class="badge bg-success ms-auto">Actif</span>
+      </div>
+      <div class="card-body" style="font-size:.9rem">
+        <div class="row g-2">
+          <div class="col-6">
+            <div class="text-muted small">Bien</div>
+            <div class="fw-semibold">{{ loc['adresse_complete'] or loc['id_bien_affecte'] or '—' }}</div>
+          </div>
+          <div class="col-6">
+            <div class="text-muted small">Loyer HC + charges</div>
+            <div class="fw-semibold">{{ ((loc['loyer_hc_bail'] or 0) + (loc['charges_bail'] or 0))|montant_fr }}</div>
+          </div>
+          <div class="col-6">
+            <div class="text-muted small">Entrée bail</div>
+            <div>{{ loc['date_entree_bail'] or '—' }}</div>
+          </div>
+          <div class="col-6">
+            <div class="text-muted small">Expiration bail</div>
+            <div>{{ loc['date_expiration_bail'] or '—' }}</div>
+          </div>
+          <div class="col-6">
+            <div class="text-muted small">Dépôt de garantie</div>
+            <div class="fw-semibold text-warning">{{ (loc['depot_garantie'] or 0)|montant_fr }}</div>
+          </div>
+          <div class="col-6">
+            <div class="text-muted small">Email</div>
+            <div>{{ loc['email_contact'] or '—' }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-calendar-event me-2 text-danger"></i><strong>Date de sortie effective</strong></div>
+      <div class="card-body">
+        <input type="date" name="date_sortie" class="form-control form-control-lg"
+               value="{{ request.form.get('date_sortie', (stc.date_sortie if stc else today)) }}" required>
+        <div class="form-text">Date réelle de remise des clés / libération du logement.</div>
+        {% if point_preavis %}<div class="gl-aide mt-2" id="point_preavis">{{ point_preavis }}</div>{% endif %}
+      </div>
+    </div>
+
+    
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center">
+        <i class="bi bi-calculator me-2 text-success"></i>
+        <strong>Bilan financier</strong>
+        {% if solde['nb_impayes'] > 0 %}
+          <span class="badge bg-danger ms-auto" data-testid="badge-impayes">{{ solde['nb_impayes'] }} impayé(s)</span>
+        {% elif solde['arriere_ouverture'] > 0 or solde['total_restitution'] > 0 %}
+          <span class="badge bg-danger ms-auto" data-testid="badge-impayes">Somme due</span>
+        {% else %}
+          <span class="badge bg-success ms-auto">Soldé</span>
+        {% endif %}
+      </div>
+      <div class="card-body">
+        <div class="row g-2 mb-3 text-center">
+          <div class="col-4">
+            <div class="text-muted small">Total appelé</div>
+            <div class="fw-bold fs-5">{{ solde['total_appele']|montant_fr }}</div>
+          </div>
+          <div class="col-4">
+            <div class="text-muted small">Total encaissé</div>
+            <div class="fw-bold fs-5 text-success">{{ solde['total_encaisse']|montant_fr }}</div>
+          </div>
+          <div class="col-4">
+            <div class="text-muted small">Solde</div>
+            <div class="fw-bold fs-5 {% if solde['solde'] < 0 %}text-danger{% elif solde['solde'] > 0 %}text-info{% else %}text-success{% endif %}">
+              {{ solde['solde']|montant_fr }}
+            </div>
+          </div>
+        </div>
+
+        {% if solde['solde'] < 0 %}
+        <div class="alert alert-danger py-2 mb-2">
+          <i class="bi bi-exclamation-triangle me-2"></i>
+          <strong>Dette locataire : {{ (solde['solde']|abs)|montant_fr }}</strong>
+          — à déduire du dépôt de garantie.
+        </div>
+        {% elif solde['solde'] > 0 %}
+        <div class="alert alert-info py-2 mb-2">
+          <i class="bi bi-info-circle me-2"></i>
+          Trop-perçu de <strong>{{ solde['solde']|montant_fr }}</strong> — à rembourser au locataire.
+        </div>
+        {% endif %}
+
+        {% if solde['flux_impayes'] or solde['arriere_ouverture'] > 0 or solde['total_restitution'] > 0 %}
+        <details>
+          <summary class="text-muted small" style="cursor:pointer">Détail des impayés ({{ solde['nb_impayes'] }})</summary>
+          <table class="table table-sm mt-2 mb-0" style="font-size:.8rem" data-testid="detail-impayes">
+            <thead><tr><th>Mois</th><th>Appelé</th><th>Payé</th><th>Reste</th></tr></thead>
+            <tbody>
+            {% for f in solde['flux_impayes'] %}
+            <tr data-testid="ligne-impaye">
+              <td>{{ f['mois_facturation'] }}</td>
+              <td>{{ f['appele_propre']|montant_fr }}</td>
+              <td>{{ f['impute']|montant_fr }}</td>
+              <td class="text-danger fw-semibold" data-centimes="{{ f['reste_loyer'] }}">{{ f['reste_loyer']|montant_fr }}</td>
+            </tr>
+            {% endfor %}
+            {% if solde['arriere_ouverture'] > 0 %}
+            <tr data-testid="ligne-arriere">
+              <td colspan="3">Arriéré antérieur</td>
+              <td class="text-danger fw-semibold" data-centimes="{{ solde['arriere_ouverture'] }}">{{ solde['arriere_ouverture']|montant_fr }}</td>
+            </tr>
+            {% endif %}
+            {% if solde['total_restitution'] > 0 %}
+            <tr data-testid="ligne-restitution">
+              <td colspan="3">Somme à restituer (hors loyer et charges)</td>
+              <td class="text-danger fw-semibold" data-centimes="{{ solde['total_restitution'] }}">{{ solde['total_restitution']|montant_fr }}</td>
+            </tr>
+            {% endif %}
+            </tbody>
+          </table>
+        </details>
+        {% endif %}
+      </div>
+    </div>
+
+    
+    {% if stc and stc.prorata and not stc.prorata.nb_jours_occupes == stc.prorata.nb_jours_mois %}
+    <div class="card mb-3 border-info">
+      <div class="card-header bg-info bg-opacity-10 d-flex align-items-center">
+        <i class="bi bi-calendar2-range me-2 text-info"></i>
+        <strong>Prorata du dernier mois</strong>
+      </div>
+      <div class="card-body" style="font-size:.9rem">
+        <p class="mb-2">
+          Sortie le <strong>{{ stc.prorata.nb_jours_occupes }}/{{ stc.prorata.nb_jours_mois }}</strong>
+          du mois de <strong>{{ stc.prorata.mois_sortie }}</strong>
+        </p>
+        <div class="row g-2 text-center">
+          <div class="col-4">
+            <div class="text-muted small">Loyer HC prorata</div>
+            <div class="fw-semibold">{{ stc.prorata.loyer_prorata|montant_fr }}</div>
+          </div>
+          <div class="col-4">
+            <div class="text-muted small">Charges prorata</div>
+            <div class="fw-semibold">{{ stc.prorata.charges_prorata|montant_fr }}</div>
+          </div>
+          {% if stc.prorata.trop_percu_mois > 0 %}
+          <div class="col-4">
+            <div class="text-muted small">Trop-perçu mois</div>
+            <div class="fw-semibold text-info">{{ stc.prorata.trop_percu_mois|montant_fr }}</div>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+    {% endif %}
+
+    
+    {% if stc and stc.regularisation %}
+    <div class="card mb-3">
+      <div class="card-header d-flex align-items-center">
+        <i class="bi bi-receipt me-2 text-secondary"></i>
+        <strong>Régularisation de charges {{ stc.regularisation.annee }}</strong>
+        {% if stc.regularisation.en_attente %}
+          <span class="badge bg-warning text-dark ms-auto">En attente</span>
+        {% endif %}
+      </div>
+      <div class="card-body" style="font-size:.9rem">
+        {% if stc.regularisation.en_attente %}
+          <div class="text-muted">
+            <i class="bi bi-clock me-1"></i>
+            Aucune régularisation enregistrée pour {{ stc.regularisation.annee }}.
+            Le bailleur dispose d'un délai raisonnable pour la produire.
+          </div>
+        {% else %}
+          <div class="row g-2 text-center">
+            <div class="col-4">
+              <div class="text-muted small">Charges appelées</div>
+              <div>{{ stc.regularisation.charges_appelees|montant_fr }}</div>
+            </div>
+            <div class="col-4">
+              <div class="text-muted small">Charges réelles</div>
+              <div>{{ stc.regularisation.charges_reelles|montant_fr }}</div>
+            </div>
+            <div class="col-4">
+              <div class="text-muted small">Montant régul</div>
+              <div class="fw-semibold {% if stc.regularisation.montant_regul > 0 %}text-danger{% elif stc.regularisation.montant_regul < 0 %}text-info{% endif %}">
+                {{ stc.regularisation.montant_regul|montant_fr }}
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  
+  <div class="col-lg-6">
+
+    
+    <div class="card mb-3 border-warning">
+      <div class="card-header bg-warning bg-opacity-10 d-flex align-items-center">
+        <i class="bi bi-shield-check me-2 text-warning"></i>
+        <strong>Restitution du dépôt de garantie</strong>
+      </div>
+      <div class="card-body">
+        {% if stc %}
+        <div class="alert alert-info py-2 mb-3" style="font-size:.85rem">
+          <i class="bi bi-robot me-1"></i>
+          <strong>Valeurs calculées automatiquement</strong> — modifiables avant validation.
+          <br>Ces retenues sont une aide au calcul : chaque retenue doit rester justifiée manuellement par EDL, devis, facture ou preuve.
+          {% if stc.retenues_dg.avertissement_edl %}
+          <br><i class="bi bi-exclamation-circle me-1 text-warning"></i>
+          <em>{{ stc.retenues_dg.avertissement_edl }}</em>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Montant du DG initial (€)</label>
+          <input type="number" name="dg_montant" id="dg_montant" class="form-control"
+                 step="0.01" min="0"
+                 value="{{ request.form.get('dg_montant', "%.2f"|format((stc.retenues_dg.dg_initial if stc else (loc['depot_garantie'] or 0))|cents_to_euros)) }}"
+                 oninput="calcDG()">
+        </div>
+
+        <div class="fw-semibold text-muted small mb-2 mt-3">Déductions</div>
+        <div class="alert alert-warning py-2 mb-2 small">
+          <i class="bi bi-file-earmark-check me-1"></i>
+          Les retenues pour dégradations, nettoyage ou autres frais doivent être reliées à une preuve conservée au dossier.
+        </div>
+        <div class="row g-2 mb-2">
+          <div class="col-6">
+            <label class="form-label small">Loyers impayés (€)</label>
+            <input type="number" name="dg_loyers" id="dg_loyers" class="form-control form-control-sm"
+                   step="0.01" min="0"
+                   value="{{ request.form.get('dg_loyers', "%.2f"|format((stc.retenues_dg.retenue_loyers if stc else [0, -solde['solde']]|max)|cents_to_euros)) }}"
+                   oninput="calcDG()">
+          </div>
+          <div class="col-6">
+            <label class="form-label small">Dégradations (€)</label>
+            <input type="number" name="dg_degradations" id="dg_degradations" class="form-control form-control-sm"
+                   step="0.01" min="0"
+                   value="{{ request.form.get('dg_degradations', "%.2f"|format((stc.retenues_dg.retenue_degradations if stc else 0)|cents_to_euros)) }}"
+                   oninput="calcDG()">
+          </div>
+          <div class="col-6">
+            <label class="form-label small">Nettoyage (€)</label>
+            <input type="number" name="dg_nettoyage" id="dg_nettoyage" class="form-control form-control-sm"
+                   step="0.01" min="0"
+                   value="{{ request.form.get('dg_nettoyage', "%.2f"|format((stc.retenues_dg.retenue_nettoyage if stc else 0)|cents_to_euros)) }}"
+                   oninput="calcDG()">
+          </div>
+          <div class="col-6">
+            <label class="form-label small">Autres retenues (€)</label>
+            <input type="number" name="dg_autres" id="dg_autres" class="form-control form-control-sm"
+                   step="0.01" min="0"
+                   value="{{ request.form.get('dg_autres', "%.2f"|format((stc.retenues_dg.retenue_autres if stc else 0)|cents_to_euros)) }}"
+                   oninput="calcDG()">
+          </div>
+        </div>
+
+        
+        <div class="d-flex align-items-center justify-content-between p-3 rounded mt-3"
+             style="background:#f8fafc;border:2px solid #e2e8f0">
+          <div>
+            <div class="text-muted small">Total déductions</div>
+            <div class="fw-bold text-danger" id="total_deductions">0,00 €</div>
+          </div>
+          <i class="bi bi-arrow-right text-muted"></i>
+          <div class="text-center">
+            <div class="text-muted small">Montant à restituer</div>
+            <div class="fw-bold fs-4" id="montant_restitue" style="color:#2563eb">
+              {{ (loc['depot_garantie'] or 0)|montant_fr }}
+            </div>
+            <div id="dg_warning" class="text-danger small mt-1" style="display:none">
+              Les déductions dépassent le dépôt : l'enregistrement sera refusé. Le surplus relève d'une créance distincte.
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <label class="form-label small fw-semibold">Statut restitution</label>
+          <select name="statut_dg" class="form-select form-select-sm">
+            <option value="En cours" {% if request.form.get('statut_dg', 'En cours') == 'En cours' %}selected{% endif %}>En cours</option>
+            <option value="Restitué" {% if request.form.get('statut_dg', 'En cours') == 'Restitué' %}selected{% endif %}>Restitué</option>
+          </select>
+        </div>
+        <div class="mt-3">
+          <label class="form-label small fw-semibold" for="date_restitution_dg">Date de restitution</label>
+          <input type="date" name="date_restitution" id="date_restitution_dg"
+                 class="form-control form-control-sm" value="{{ request.form.get('date_restitution', '') }}">
+          <div class="form-text" id="aide_date_restitution">Obligatoire si le statut est « Restitué » (date réelle, pas dans le futur). Facultative sinon : date prévue.</div>
+        </div>
+        <script>
+        (function () {
+          var sel = document.querySelector('select[name="statut_dg"]');
+          var champ = document.getElementById('date_restitution_dg');
+          if (!sel || !champ) return;
+          function maj() { champ.required = (sel.value === 'Restitué'); }
+          sel.addEventListener('change', maj); maj();
+        })();
+        </script>
+      </div>
+    </div>
+
+    
+    <div class="card mb-3">
+      <div class="card-header"><i class="bi bi-house-check me-2"></i><strong>État des lieux & remise des clés</strong></div>
+      <div class="card-body">
+        {% set edl_badge = {
+          'absent': 'bg-danger',
+          'brouillon': 'bg-warning text-dark',
+          'valide': 'bg-success',
+          'signe': 'bg-success'
+        }.get(edl_contexte.edl_statut_code, 'bg-secondary') %}
+        <div class="d-flex align-items-center gap-2 mb-3">
+          <span class="text-muted small">Statut EDL sortie</span>
+          <span class="badge {{ edl_badge }}">{{ edl_contexte.edl_statut_libelle }}</span>
+          {% if edl_contexte.edl_sortie %}
+            <a href="{{ url_for('edl.edl_detail', id_edl=edl_contexte.edl_sortie['id_edl']) }}"
+               class="btn btn-outline-primary btn-sm ms-auto">
+              <i class="bi bi-pencil-square me-1"></i>Ouvrir EDL sortie
+            </a>
+          {% endif %}
+        </div>
+        {% if not edl_contexte.edl_sortie_valide %}
+        <div class="alert alert-danger py-2">
+          <i class="bi bi-exclamation-triangle-fill me-2"></i>
+          <strong>EDL de sortie absent ou non validé.</strong>
+          La sortie peut être enregistrée uniquement avec une exception explicite et motivée.
+        </div>
+        {% else %}
+        <div class="alert alert-success py-2">
+          <i class="bi bi-check-circle me-2"></i>
+          EDL de sortie valide disponible pour la sortie et le dépôt de garantie.
+        </div>
+        {% endif %}
+        {% if loc['id_bien_affecte'] %}
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <a href="{{ url_for('edl.edl_nouveau', id_bien=loc['id_bien_affecte']) }}"
+             class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-plus-circle me-1"></i>Ajouter un état des lieux de sortie
+          </a>
+          <a href="{{ url_for('edl.edl_liste', id_bien=loc['id_bien_affecte']) }}"
+             class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-list-check me-1"></i>Liste EDL du bien
+          </a>
+          {% if edl_contexte.comparaison_possible %}
+          <a href="{{ url_for('edl.edl_comparer', id_locataire=loc['id_locataire'], id_bien=loc['id_bien_affecte']) }}"
+             class="btn btn-outline-warning btn-sm">
+            <i class="bi bi-arrow-left-right me-1"></i>Comparer entrée/sortie
+          </a>
+          {% else %}
+          <span class="btn btn-outline-secondary btn-sm disabled">
+            <i class="bi bi-arrow-left-right me-1"></i>Comparaison indisponible
+          </span>
+          {% endif %}
+          <a href="{{ url_for('locatif.dg_restitution', id_locataire=loc['id_locataire']) }}"
+             class="btn btn-outline-dark btn-sm">
+            <i class="bi bi-shield-check me-1"></i>Suivi DG
+          </a>
+        </div>
+        {% endif %}
+        <div class="mb-3">
+          <label class="form-label small">Date remise des clés</label>
+          <input type="date" name="remise_cles" class="form-control form-control-sm"
+                 value="{{ request.form.get('remise_cles', stc.date_sortie if stc else today) }}" required>
+        </div>
+        <div class="form-check mb-3">
+          <input type="checkbox" name="etat_lieux_fait" class="form-check-input" id="edl" {% if request.form.get('etat_lieux_fait') or request.method == 'GET' %}checked{% endif %}>
+          <label class="form-check-label" for="edl">État des lieux de sortie effectué</label>
+        </div>
+        <div class="mb-3">
+          <label class="form-label small">Notes état des lieux / observations</label>
+          <textarea name="notes_edl" class="form-control form-control-sm" rows="3"
+                    placeholder="Ex : légères traces sur les murs, cuisine propre…">{{ request.form.get('notes_edl', '') }}</textarea>
+        </div>
+        {% if not edl_contexte.edl_sortie_valide %}
+        <div class="border border-danger rounded p-2 mb-3">
+          <div class="form-check mb-2">
+            <input type="checkbox" name="exception_edl_sortie" class="form-check-input" id="exception_edl_sortie" {% if request.form.get('exception_edl_sortie') %}checked{% endif %}>
+            <label class="form-check-label fw-semibold text-danger" for="exception_edl_sortie">
+              Exception : enregistrer sans EDL de sortie valide
+            </label>
+          </div>
+          <label class="form-label small">Motif obligatoire de l'exception</label>
+          <textarea name="exception_edl_note" class="form-control form-control-sm" rows="2"
+                    placeholder="Ex : EDL papier externe à numériser, signature en attente...">{{ request.form.get('exception_edl_note', '') }}</textarea>
+        </div>
+        {% endif %}
+        <div class="form-check">
+          <input type="checkbox" name="liberer_bien" class="form-check-input" id="liberer" {% if request.form.get('liberer_bien') or request.method == 'GET' %}checked{% endif %}>
+          <label class="form-check-label" for="liberer">
+            Passer le bien en statut <strong>Vacant</strong>
+            {% if loc['id_bien_affecte'] %}
+              <span class="text-muted">({{ loc['id_bien_affecte'] }})</span>
+            {% endif %}
+          </label>
+        </div>
+      </div>
+    </div>
+
+    
+    <div class="card border-danger">
+      <div class="card-body">
+        <div class="alert alert-warning py-2 mb-3">
+          <i class="bi bi-exclamation-triangle me-2"></i>
+          Cette action est <strong>irréversible</strong> : le locataire sera archivé (statut Sorti).
+        </div>
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn btn-danger flex-grow-1"
+                  onclick='return confirm({{ ("Confirmer la sortie de " ~ loc['identite_complete'] ~ " ?")|tojson }})'>
+            <i class="bi bi-box-arrow-right me-2"></i>Confirmer la sortie et archiver
+          </button>
+          <a href="{{ url_for('locataires_liste') }}" class="btn btn-outline-secondary">Annuler</a>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</form>
+
+{% endblock %}
+{% block scripts %}
+<script>
+function calcDG() {
+  var dg      = parseFloat(document.getElementById('dg_montant').value) || 0;
+  var loyers  = parseFloat(document.getElementById('dg_loyers').value) || 0;
+  var degrad  = parseFloat(document.getElementById('dg_degradations').value) || 0;
+  var nett    = parseFloat(document.getElementById('dg_nettoyage').value) || 0;
+  var autres  = parseFloat(document.getElementById('dg_autres').value) || 0;
+  var total_ded = loyers + degrad + nett + autres;
+  var restitue  = Math.max(0, dg - total_ded);
+  document.getElementById('total_deductions').textContent = total_ded.toFixed(2) + ' €';
+  var el = document.getElementById('montant_restitue');
+  el.textContent = restitue.toFixed(2) + ' €';
+  el.style.color = restitue > 0 ? '#2563eb' : '#dc2626';
+  var warn = document.getElementById('dg_warning');
+  if (warn) { warn.style.display = (Math.round(total_ded*100) > Math.round(dg*100)) ? 'block' : 'none'; }
+}
+calcDG();
+</script>
+{% endblock %}

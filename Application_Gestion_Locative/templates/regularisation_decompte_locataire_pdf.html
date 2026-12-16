@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Décompte charges {{ reg['annee'] }}</title>
+  <style>
+    /* Styles compatibles xhtml2pdf — pas de flexbox, pas de @media */
+    body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #1a1a1a; background: #fff; padding: 1.2cm; margin: 0; }
+    .header { text-align: center; margin-bottom: 1em; border-bottom: 2px solid #1a2035; padding-bottom: .6em; }
+    .header h1 { font-size: 1.2em; text-transform: uppercase; color: #1a2035; margin: 0 0 .2em 0; }
+    .header .sub { font-size: .85em; color: #555; }
+    .section { margin-bottom: .8em; }
+    .section h3 { font-size: .78em; text-transform: uppercase; color: #555; border-bottom: 1px solid #ddd; padding-bottom: .2em; margin-bottom: .4em; }
+    .grid-table { width: 100%; border-collapse: collapse; }
+    .grid-table td { padding: 2px 4px; vertical-align: top; }
+    .grid-table .lbl { font-size: .75em; color: #888; }
+    .grid-table .val { font-weight: bold; font-size: .88em; }
+    .table { width: 100%; border-collapse: collapse; margin-top: .3em; }
+    .table th { background-color: #f4f6f9; padding: 4px 6px; text-align: left; font-size: .78em; text-transform: uppercase; }
+    .table td { padding: 4px 6px; border-bottom: 1px solid #eee; font-size: .88em; }
+    .table .total-row td { font-weight: bold; background-color: #eef2ff; }
+    .table .parent-badge { display: inline-block; background: #eef2ff; color: #4338ca; font-size: .72em; padding: 1px 4px; border-radius: 2px; margin-right: 4px; }
+    .table .poste-indente { padding-left: 14px; }
+    .solde-block { margin-top: .8em; padding: .6em; border: 1px solid #ddd; background: #fafafa; }
+    .solde-block .solde-label { font-size: .88em; color: #555; }
+    .solde-block .solde-val { font-weight: bold; font-size: 1em; }
+    .solde-a-payer { color: #dc2626; }
+    .solde-rembourser { color: #16a34a; }
+    .solde-solde { color: #2563eb; }
+    .mention { font-size: .68em; color: #888; margin-top: .8em; border-top: 1px solid #eee; padding-top: .5em; }
+    .pied { font-size: .72em; color: #aaa; margin-top: 1.2em; border-top: 1px solid #ddd; padding-top: .4em; text-align: center; }
+  </style>
+</head>
+<body>
+
+{% if reg.get('points_bloquants') %}
+<div style="border:2px solid #b00020;padding:1em;margin:1em 0" data-testid="decompte-a-corriger">
+  <h2 style="margin-top:0">Décompte à corriger avant remise</h2>
+  <p>Ce décompte comporte un point bloquant : aucun total n'est remis au locataire tant qu'il subsiste.</p>
+  <ul>{% for p in reg['points_bloquants'] %}<li>{{ p['message'] }}</li>{% endfor %}</ul>
+  <p>Corrigez la régularisation : <a href="/regularisation/ajouter?locataire={{ reg['id_locataire'] }}&amp;annee={{ reg['annee'] }}">ouvrir le formulaire</a>.</p>
+</div>
+{% else %}
+
+
+<div class="header">
+  <h1>Décompte de charges locatives — Année {{ reg['annee'] }}</h1>
+  <div class="sub">Émis le {{ today }}</div>
+</div>
+
+<div class="section">
+  <h3>Bailleur</h3>
+  <table class="grid-table">
+    <tr>
+      <td class="lbl">Société / Bailleur</td>
+      <td class="val">{{ societe['nom_societe'] if societe else '—' }}</td>
+    </tr>
+    {% if societe and societe.get('adresse_siege') %}
+    <tr>
+      <td class="lbl">Adresse</td>
+      <td class="val">{{ societe['adresse_siege'] }}</td>
+    </tr>
+    {% endif %}
+  </table>
+</div>
+
+<div class="section">
+  <h3>Locataire</h3>
+  <table class="grid-table">
+    <tr>
+      <td class="lbl">Locataire</td>
+      <td class="val">{{ loc['identite_complete'] if loc else reg['id_locataire'] }}</td>
+    </tr>
+    <tr>
+      <td class="lbl">Bien loué</td>
+      <td class="val">{{ loc['adresse_complete'] if loc and loc.get('adresse_complete') else '—' }}</td>
+    </tr>
+    <tr>
+      <td class="lbl">Période couverte</td>
+      <td class="val">Année {{ reg['annee'] }}</td>
+    </tr>
+  </table>
+</div>
+
+
+{% set lignes_recup = lignes | selectattr('recuperable', 'equalto', 1) | list %}
+
+{% set total_lignes_recup = lignes_recup | map(attribute='quote_part_locataire') | map('int') | sum %}
+
+{% set teom = reg.get('teom_affichee') %}
+{% set teom_dans_tableau = teom and lignes_recup and total_lignes_recup != (reg['charges_reelles'] or 0)
+                           and (total_lignes_recup + teom['montant']) == (reg['charges_reelles'] or 0) %}
+{% if lignes_recup and (total_lignes_recup == (reg['charges_reelles'] or 0) or teom_dans_tableau) %}
+<div class="section">
+  <h3>Ventilation des charges récupérables par poste</h3>
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Poste de charges</th>
+        <th style="text-align:right">Montant total immeuble</th>
+        <th style="text-align:right">Votre quote-part</th>
+        {% if lignes_recup|selectattr('notes')|list %}
+        <th>Note</th>
+        {% endif %}
+      </tr>
+    </thead>
+    <tbody>
+    {% for lg in lignes_recup %}
+      <tr>
+        <td class="{% if lg['poste_parent'] %}poste-indente{% endif %}">
+          {% if lg['poste_parent'] %}<span class="parent-badge">{{ lg['poste_parent'] }}</span>{% endif %}{{ lg['poste'] }}
+        </td>
+        <td style="text-align:right">{{ lg['montant_total_syndic']|montant_fr if lg['montant_total_syndic'] else '—' }}</td>
+        <td style="text-align:right">{{ lg['quote_part_locataire']|montant_fr }}</td>
+        {% if lignes_recup|selectattr('notes')|list %}
+        <td><small>{{ lg['notes'] or '' }}</small></td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    {% if teom_dans_tableau %}
+      <tr>
+        <td>TEOM de l'avis de taxe foncière (TEOM : part du local {{ teom['cle_txt'] }})</td>
+        <td style="text-align:right">{{ teom['part_brute']|montant_fr }}</td>
+        <td style="text-align:right">{{ teom['montant']|montant_fr }}</td>
+        {% if lignes_recup|selectattr('notes')|list %}<td></td>{% endif %}
+      </tr>
+    {% endif %}
+    </tbody>
+    <tfoot>
+      <tr class="total-row">
+        <td><strong>Total récupérable à votre charge</strong></td>
+        <td></td>
+        <td style="text-align:right">
+          <strong>{{ reg['charges_reelles']|montant_fr }}</strong>
+        </td>
+        {% if lignes_recup|selectattr('notes')|list %}
+        <td></td>
+        {% endif %}
+      </tr>
+    </tfoot>
+  </table>
+</div>
+{% elif teom %}
+<p style="font-size:.85em">Dont taxe d'enlèvement des ordures ménagères : {{ teom['montant']|montant_fr }}
+  (TEOM : part du local {{ teom['cle_txt'] }}, sur {{ teom['part_brute']|montant_fr }} de TEOM figurant à l'avis de taxe foncière).</p>
+{% endif %}
+
+<div class="solde-block">
+  <table class="grid-table">
+    <tr>
+      <td class="solde-label">Provisions versées dans l'année (charges appelées) :</td>
+      <td class="solde-val" style="text-align:right">{{ reg['charges_appelees']|montant_fr }}</td>
+    </tr>
+    <tr>
+      <td class="solde-label">Total récupérable ventilé (charges réelles) :</td>
+      <td class="solde-val" style="text-align:right">{{ reg['charges_reelles']|montant_fr }}</td>
+    </tr>
+    <tr>
+      <td colspan="2"><hr style="margin:.4em 0; border:none; border-top:1px solid #ccc;"></td>
+    </tr>
+    <tr>
+      {% if reg['ecart'] > 0 %}
+      <td class="solde-label solde-a-payer"><strong>Solde à encaisser du locataire :</strong></td>
+      <td class="solde-val solde-a-payer" style="text-align:right">
+        +{{ reg['ecart']|montant_fr }}
+      </td>
+      {% elif reg['ecart'] < 0 %}
+      <td class="solde-label solde-rembourser"><strong>Trop-perçu à rembourser au locataire :</strong></td>
+      
+      <td class="solde-val solde-rembourser" style="text-align:right">
+        {{ (reg['ecart'] | abs)|montant_fr }}
+      </td>
+      {% else %}
+      <td class="solde-label solde-solde"><strong>Régularisation soldée — aucune action :</strong></td>
+      <td class="solde-val solde-solde" style="text-align:right">0,00 €</td>
+      {% endif %}
+    </tr>
+  </table>
+</div>
+
+
+{% if mention_famille %}
+<div class="mention">
+  {% if mention_famille == 'vide' %}<strong>Base légale :</strong> {{ mention_base_legale }}<br>{% endif %}
+  {% include '_mention_art23_decompte.html' %}
+</div>
+{% endif %}
+
+{% if qr_base64 %}
+<div class="pied">
+  <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR authenticité" style="width:60px;height:60px;"><br>
+  Code de vérification : {{ code_verification or 'non disponible' }}<br>
+  Scannez ce QR code pour vérifier que ce décompte vient du logiciel.
+</div>
+{% endif %}
+
+<div class="pied">
+  Document émis le {{ today }} — {{ societe['nom_societe'] if societe else '' }}
+</div>
+
+{% endif %}
+</body>
+</html>

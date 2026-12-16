@@ -1,0 +1,319 @@
+{% extends 'base.html' %}
+{% block title %}Révision manuelle IRL{% endblock %}
+{% block page_title %}Saisie manuelle / historique d'une révision{% endblock %}
+
+{% block content %}
+{% if lien_references_commerciales %}
+<div class="alert alert-warning small" data-testid="refus-commercial">
+  Un bail commercial ne se révise pas ici. <a href="{{ lien_references_commerciales }}">Ouvrir les références du bail commercial</a>
+</div>
+{% endif %}
+<div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+  <a href="{{ nav_url('revision_liste') }}" class="btn btn-outline-secondary btn-sm">
+    <i class="bi bi-arrow-left me-1"></i>Retour au tableau de révision
+  </a>
+  
+  <button type="button" class="btn btn-outline-info btn-sm"
+          data-bs-toggle="modal" data-bs-target="#modalAjouterIRL">
+    <i class="bi bi-plus-circle me-1"></i>Ajouter un indice IRL
+  </button>
+  <span class="text-muted small ms-auto">
+    Permet de corriger ou d'historiser une révision passée, avec la date réelle d'application.
+  </span>
+</div>
+
+
+{% include '_modale_indice_verifie.html' %}
+
+<div class="alert alert-info d-flex align-items-start gap-2">
+  <i class="bi bi-info-circle-fill mt-1"></i>
+  <div>
+    <strong>Quand utiliser ce formulaire ?</strong><br>
+    Vous avez appliqué une révision IRL dans le passé sans passer par l'application,
+    ou vous souhaitez corriger la date et le loyer enregistrés.
+    L'IRL doit exister dans votre table d'indices. Le loyer calculé est modifiable
+    si votre valeur réelle diffère légèrement (ex. arrondi).
+  </div>
+</div>
+
+<div class="row justify-content-center">
+<div class="col-lg-7">
+<div class="card">
+  <div class="card-header">
+    <i class="bi bi-pencil-square me-2"></i>Paramètres de la révision
+  </div>
+  <div class="card-body">
+    <form method="post" action="{{ url_for('locatif.revision_manuelle') }}" id="formManuel" data-nav-formulaire="revision-manuelle" data-carte-formulaire="revision_manuelle-{{ request.path }}" data-carte-etat-saisie="{{ carte_etat_saisie }}" class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+      {% include '_operation_a_verifier.html' %}
+      {% if carte_interne %}<input type="hidden" name="retour_liste" value="{{ vc02_retour_liste }}">{% endif %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="soumission_revision" value="{{ soumission_revision }}">
+
+      
+      {% if carte_interne and vc02_cibles.get('id_locataire') %}<details class="fiche-section mb-3"><summary>{{ vc02_cibles.get('id_locataire') }} — modifier le rattachement</summary>{% endif %}
+<div class="mb-3">
+        <label class="form-label fw-semibold">Locataire <span class="text-danger">*</span></label>
+        <select name="id_locataire" id="selLoc" class="form-select" required onchange="majLoyer()">
+          <option value="">— Choisir un locataire —</option>
+          {% for l in locataires %}
+            <option value="{{ l['id_locataire'] }}"
+                    data-loyer="{{ (l['loyer_hc_indexe'] or l['loyer_hc_bail'] or 0)|cents_to_euros }}"
+                    {% if pre_loc == l['id_locataire'] %}selected{% endif %}>
+              {{ l['identite_complete'] }}
+              — loyer actuel : {{ (l['loyer_hc_indexe'] or l['loyer_hc_bail'] or 0)|montant_fr }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+{% if carte_interne and vc02_cibles.get('id_locataire') %}</details>{% endif %}
+
+      
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Loyer HC actuel en base</label>
+        <div class="input-group">
+          <input type="text" id="dispLoyerActuel" class="form-control bg-light" readonly
+                 placeholder="Sélectionnez un locataire">
+          <span class="input-group-text">€ / mois</span>
+        </div>
+        <div class="form-text">Loyer enregistré dans la fiche locataire avant cette révision.</div>
+      </div>
+
+      <hr class="my-3">
+
+      
+      <div class="mb-3">
+        <label class="form-label fw-semibold">
+          IRL de référence (base) <span class="text-danger">*</span>
+          <span id="badgeIrlRef" class="badge bg-success ms-1" style="display:none;font-size:.7rem">
+            <i class="bi bi-check2 me-1"></i>Pré-rempli depuis la fiche
+          </span>
+        </label>
+        <select name="irl_ref_cle" id="selIrlRef" class="form-select" required
+                onchange="onIrlRefChange()">
+          <option value="">— Choisir l'IRL de référence —</option>
+          {% for idx in indices %}
+            <option value="{{ idx['cle'] }}"
+                    data-valeur="{{ idx['valeur'] }}"
+                    {% if pre_irl_ref == idx['cle'] %}selected{% endif %}>
+              {{ idx['libelle'] or idx['cle'] }} — {{ "%.2f"|format(idx['valeur']) }}
+            </option>
+          {% endfor %}
+        </select>
+        <div id="helpIrlRef" class="form-text">
+          Pré-rempli avec l'IRL enregistré dans la fiche du locataire sélectionné.
+          Modifiable si nécessaire.
+        </div>
+      </div>
+
+      
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Nouvel IRL (appliqué) <span class="text-danger">*</span></label>
+        <select name="irl_nouveau_cle" id="selIrlNouv" class="form-select" required onchange="calcLoyer()">
+          <option value="">— Choisir le nouvel IRL —</option>
+          {% for idx in indices %}
+            <option value="{{ idx['cle'] }}"
+                    data-valeur="{{ idx['valeur'] }}"
+                    {% if pre_irl_nouv == idx['cle'] %}selected{% endif %}>
+              {{ idx['libelle'] or idx['cle'] }} — {{ "%.2f"|format(idx['valeur']) }}
+            </option>
+          {% endfor %}
+        </select>
+        <div class="form-text">IRL du trimestre de référence de la révision (indiqué dans votre quittance).</div>
+      </div>
+
+      
+      <div class="mb-3">
+        <label class="form-label fw-semibold">Nouveau loyer HC calculé</label>
+        <div id="calcResult" class="alert alert-light border py-2 px-3 text-muted small">
+          Sélectionnez un locataire et les deux IRL pour voir le calcul.
+        </div>
+      </div>
+
+      
+      <div class="mb-3">
+        <label class="form-label fw-semibold">
+          Loyer HC à enregistrer <span class="text-danger">*</span>
+          <span class="text-muted small fw-normal ms-1">(modifiable si votre valeur réelle diffère)</span>
+        </label>
+        <div class="input-group">
+          <input type="number" name="nouveau_loyer" id="inputLoyer"
+                 class="form-control" step="0.01" min="0" required
+                 placeholder="0.00"
+                 value="{{ pre_loyer or '' }}">
+          <span class="input-group-text">€ / mois</span>
+        </div>
+      </div>
+
+      
+      <div class="mb-4">
+        <label class="form-label fw-semibold">
+          Date de révision <span class="text-danger">*</span>
+        </label>
+        <input type="date" name="date_revision" class="form-control" required
+               value="{{ pre_date or today_iso }}" max="{{ today_iso }}">
+        <div class="form-text">
+          Date réelle à laquelle la révision a pris effet. Peut être rétroactive.
+        </div>
+      </div>
+
+      
+      <div class="form-check mb-3">
+        <input class="form-check-input" type="checkbox" name="confirme_depassement"
+               id="confirme_depassement" value="1">
+        <label class="form-check-label small" for="confirme_depassement">
+          Appliquer malgré un dépassement du plafond d'encadrement (zone tendue) —
+          je dispose d'un justificatif (complément de loyer, dérogation).
+        </label>
+      </div>
+
+      
+      <div class="ux-form-actions d-flex gap-2 justify-content-end">
+        <a href="{{ nav_url('revision_liste') }}" class="btn btn-outline-secondary">Annuler</a>
+        <button type="submit"{% if carte_etat_saisie == 'a_verifier' %} disabled{% endif %} class="btn btn-success"
+                onclick="return confirm('Appliquer cette révision manuelle ? Le loyer du locataire sera mis à jour.')">
+          <i class="bi bi-check2-circle me-1"></i>Enregistrer la révision
+        </button>
+      </div>
+
+    </form>
+  </div>
+</div>
+</div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Données des locataires : loyer actuel + clé IRL de référence enregistrée
+const loyersActuels  = {};
+const irlRefsLoc     = {};   // id → clé IRL de référence (ex: "IRL-T2-2023")
+
+{% for l in locataires %}
+  loyersActuels['{{ l["id_locataire"] }}'] = {{ ((l['loyer_hc_indexe'] or 0) if (l['loyer_hc_indexe'] and l['loyer_hc_indexe'] > 0) else (l['loyer_hc_bail'] or 0))|cents_to_euros }};
+  irlRefsLoc['{{ l["id_locataire"] }}']    = '{{ (l["trimestre_irl_ref"] or "") }}';
+{% endfor %}
+
+// Construit la clé complète depuis le trimestre stocké (ex: "T2-2023" → "IRL-T2-2023")
+// En cherchant dans les options disponibles du select IRL
+function trouverCleIrl(trimRef) {
+  if (!trimRef) return '';
+  const sel = document.getElementById('selIrlRef');
+  // Chercher une option dont la valeur contient le trimRef (ex: "IRL-T2-2023" contient "T2-2023")
+  for (const opt of sel.options) {
+    if (opt.value && opt.value.endsWith('-' + trimRef)) return opt.value;
+    if (opt.value === trimRef) return opt.value;
+  }
+  return '';
+}
+
+function majLoyer() {
+  const sel   = document.getElementById('selLoc');
+  const id    = sel.value;
+  const loyer = loyersActuels[id] || 0;
+  document.getElementById('dispLoyerActuel').value = loyer ? loyer.toFixed(2) : '';
+
+  // Auto-sélectionner l'IRL de référence enregistré pour ce locataire
+  const trimRef = irlRefsLoc[id] || '';
+  const cleFull = trouverCleIrl(trimRef);
+  const selRef  = document.getElementById('selIrlRef');
+
+  if (cleFull) {
+    selRef.value = cleFull;
+    afficherBadgeIrlRef(cleFull);
+  } else if (trimRef) {
+    // Trimestre connu mais absent de la table IRL → avertissement
+    selRef.value = '';
+    afficherBadgeIrlRef('');
+    const div = document.getElementById('calcResult');
+    div.className = 'alert alert-warning border py-2 px-3 small';
+    div.innerHTML = `⚠️ L'IRL de référence <strong>${trimRef}</strong> n'est pas dans votre table d'indices. ` +
+      `<a href="/indices-irl" target="_blank">Ajouter l'IRL manquant</a>`;
+  } else {
+    selRef.value = '';
+    afficherBadgeIrlRef('');
+  }
+  // Réinitialiser le flag édition manuelle lors du changement de locataire
+  document.getElementById('inputLoyer').dataset.userEdited = '';
+  calcLoyer();
+}
+
+function getValeurIrl(selId) {
+  const sel = document.getElementById(selId);
+  const opt = sel.options[sel.selectedIndex];
+  return opt ? parseFloat(opt.getAttribute('data-valeur')) : null;
+}
+
+function calcLoyer() {
+  const locId  = document.getElementById('selLoc').value;
+  const loyer  = loyersActuels[locId] || 0;
+  const irlRef = getValeurIrl('selIrlRef');
+  const irlNouv = getValeurIrl('selIrlNouv');
+
+  const divCalc  = document.getElementById('calcResult');
+  const inputL   = document.getElementById('inputLoyer');
+
+  if (!locId || !loyer || !irlRef || !irlNouv) {
+    divCalc.className = 'alert alert-light border py-2 px-3 text-muted small';
+    divCalc.innerHTML = 'Sélectionnez un locataire et les deux IRL pour voir le calcul.';
+    return;
+  }
+
+  const nouveauLoyer = loyer * (irlNouv / irlRef);
+  const variation    = ((irlNouv / irlRef) - 1) * 100;
+  const signe        = variation >= 0 ? '+' : '';
+  const couleur      = variation > 0 ? 'text-success' : variation < 0 ? 'text-danger' : 'text-muted';
+
+  divCalc.className = 'alert alert-success border py-2 px-3 small';
+  divCalc.innerHTML =
+    `<strong>${loyer.toFixed(2)} €</strong> × (${irlNouv} ÷ ${irlRef}) = ` +
+    `<strong class="fs-6">${nouveauLoyer.toFixed(2)} €</strong> ` +
+    `<span class="${couleur} ms-2">(${signe}${variation.toFixed(2)} %)</span>`;
+
+  // Pré-remplir le champ loyer si vide ou s'il contient l'ancien calcul auto
+  if (!inputL.dataset.userEdited) {
+    inputL.value = nouveauLoyer.toFixed(2);
+  }
+}
+
+// Appelé quand l'utilisateur modifie manuellement l'IRL de référence
+function onIrlRefChange() {
+  // Masquer le badge "Pré-rempli" si l'utilisateur modifie
+  document.getElementById('badgeIrlRef').style.display = 'none';
+  document.getElementById('helpIrlRef').textContent =
+    'IRL modifié manuellement — vérifiez la cohérence avec la fiche locataire.';
+  calcLoyer();
+}
+
+// Afficher le badge quand l'IRL est auto-rempli
+function afficherBadgeIrlRef(cle) {
+  const badge = document.getElementById('badgeIrlRef');
+  const help  = document.getElementById('helpIrlRef');
+  if (cle) {
+    badge.style.display = 'inline';
+    help.textContent = `Valeur issue de la fiche locataire (${cle}). Modifiable si nécessaire.`;
+  } else {
+    badge.style.display = 'none';
+    help.textContent = 'Pré-rempli avec l\'IRL enregistré dans la fiche du locataire sélectionné.';
+  }
+}
+
+// Marquer le champ loyer comme édité manuellement
+document.getElementById('inputLoyer').addEventListener('input', function() {
+  this.dataset.userEdited = '1';
+});
+
+// Init au chargement
+document.addEventListener('DOMContentLoaded', function() {
+  const sel = document.getElementById('selLoc');
+  if (sel.value) {
+    majLoyer();
+    // Badge si pré-sélection au chargement
+    const id = sel.value;
+    const trimRef = irlRefsLoc[id] || '';
+    const cle = trouverCleIrl(trimRef);
+    afficherBadgeIrlRef(cle);
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,275 @@
+{% extends 'base.html' %}
+{% import "_macros_calcul.html" as calc %}
+{% block title %}Révision de loyer{% endblock %}
+{% block page_title %}Révision de loyer — Indexation IRL{% endblock %}
+{% block content %}
+{% if carte_interne and filtres_dossiers %}<p class="fiche-actions"><a class="btn btn-outline-secondary btn-sm" href="{{ nav_url('locatif.revision_liste') }}">Voir tous les dossiers</a></p>{% endif %}
+
+{% if carte_interne %}<details class="fiche-section mb-3"><summary>Indices, saisie historique et opérations globales</summary>{% endif %}
+<div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+  
+  <a href="{{ nav_url('indices_irl') }}" class="btn btn-outline-primary btn-sm">
+    <i class="bi bi-table me-1"></i>Gérer les indices IRL
+  </a>
+  <button type="button" class="btn btn-outline-info btn-sm"
+          data-bs-toggle="modal" data-bs-target="#modalAjouterIRL">
+    <i class="bi bi-plus-circle me-1"></i>Ajouter un indice IRL
+  </button>
+  <a href="{{ nav_url('revision_manuelle') }}" class="btn btn-outline-warning btn-sm">
+    <i class="bi bi-clock-history me-1"></i>Saisie manuelle / historique
+  </a>
+  <a href="{{ nav_url('revision_appliquer_tous') }}" class="btn btn-success btn-sm">
+    <i class="bi bi-lightning-charge me-1"></i>Indexation en masse…
+  </a>
+  <span class="text-muted small ms-auto">Formule légale : Loyer × (IRL nouveau ÷ IRL référence)</span>
+</div>
+{% if carte_interne %}</details>{% endif %}
+
+<div class="alert alert-info small">IRL habitation : la série INSEE du territoire intègre déjà le bouclier historique T3 2022–T1 2024. Aucun second plafond de 3,5 % n’est appliqué, et l’encadrement des loyers ne borne pas la révision (simple avertissement). Les références absentes empêchent l’application automatique.<br>Baux commerciaux : les références du bail se saisissent dans « Références du bail commercial » ; aucun montant n’est calculé avant le sous-lot c2.</div>
+
+
+{% include '_modale_indice_verifie.html' %}
+
+{% set nb_alertes = namespace(v=0) %}
+{% for l in locataires %}
+  {% if (not l.is_commercial and (l['ref_manquante'] or l['ref_introuvable'] or l['revision_en_retard'] or l['revision_forclose'])) or (l.is_commercial and l.etat_commercial == 'references_a_completer') %}
+    {% set nb_alertes.v = nb_alertes.v + 1 %}
+  {% endif %}
+{% endfor %}
+{% if nb_alertes.v > 0 %}
+<div class="alert alert-warning mb-3 d-flex align-items-center">
+  <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
+  <div>
+    <strong>{{ nb_alertes.v }} locataire(s) nécessitent une action</strong> :
+    paramètre IRL manquant, indice introuvable, ou révision en retard.
+    Les lignes surlignées requièrent votre attention.
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-body p-0">
+    <table class="table table-hover mb-0 align-middle" style="font-size:.88rem">
+      <thead class="table-light">
+        <tr>
+          <th>Locataire</th>
+          <th>Fréquence</th>
+          <th>Prochaine révision</th>
+          <th>Loyer actuel (€)</th>
+          <th>IRL référence</th>
+          <th>IRL du trimestre contractuel</th>
+          <th>Nouveau loyer (€)</th>
+          <th>Variation</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for l in locataires %}
+        {% set alerte = (not l.is_commercial and (l['ref_manquante'] or l['ref_introuvable'] or l['revision_en_retard'] or l['revision_forclose'])) or (l.is_commercial and l.etat_commercial == 'references_a_completer') %}
+        {% set urgent = l['jours_avant_revision'] is not none and l['jours_avant_revision'] <= 30 and not l['revision_en_retard'] %}
+        <tr class="{% if alerte %}table-warning{% elif urgent %}table-info{% endif %}">
+
+          <td>
+            <div class="fw-semibold">{{ l['identite'] }}</div>
+            {% if not l.is_commercial %}
+            <a href="{{ url_for('locatif.revision_references_irl', id_locataire=l.id_locataire) }}" class="small">Références du bail / série INSEE</a>
+            {% if l.irl_motif %}<div class="text-danger small">{{ l.irl_motif }}</div>{% endif %}
+            {% if l.irl_avertissement %}<div class="text-warning small"><i class="bi bi-exclamation-triangle me-1"></i>{{ l.irl_avertissement }}</div>{% endif %}
+            {% if l.irl_rappel %}<div class="text-warning small"><i class="bi bi-exclamation-triangle me-1"></i>{{ l.irl_rappel }}</div>{% endif %}
+            {% if l.irl_serie %}<div class="small">{{ l.irl_territoire }} — INSEE {{ l.irl_serie }}<br>Effet : {{ l.irl_date_effet }}{% for i in l.irl_sources %}<br><a href="{{ i.source }}" target="_blank" rel="noopener">{{ i.trimestre }}-{{ i.annee }} — publication {{ i.publie_le }}</a>{% endfor %}</div>{% endif %}
+            {% else %}
+            <a href="{{ url_for('locatif.revision_references_commerciales', id_locataire=l.id_locataire) }}" class="small">Références du bail commercial</a>
+            {% if l.pme_inconnu %}<span class="badge bg-danger ms-1" data-testid="pastille-pme">PME ?</span>{% endif %}
+            {% endif %}
+            <div class="text-muted" style="font-size:.78rem">{{ (l['adresse'] or '')[:40] }}</div>
+          </td>
+
+          <td>
+            <span class="badge {% if l['periodicite'] == 'Triennale' %}bg-info text-dark{% else %}bg-secondary{% endif %}">
+              {{ l['periodicite'] }}
+            </span>
+          </td>
+
+          <td>
+            {% if l['prochaine_revision'] %}
+              {% if l['revision_forclose'] %}
+                <span class="badge bg-danger"><i class="bi bi-x-octagon me-1"></i>Périmée</span>
+                <div class="small text-danger fw-semibold">{{ l['annees_perdues'] }} an(s) perdu(s)</div>
+                <div class="small text-muted">Droit à révision échu &gt; 12 mois (art. 17-1, I, loi 89-462)</div>
+              {% elif l['revision_en_retard'] %}
+                <span class="badge bg-danger"><i class="bi bi-exclamation-circle me-1"></i>En retard</span>
+                <div class="small text-muted">Jamais révisé depuis entrée</div>
+              {% elif l['jours_avant_revision'] is not none and l['jours_avant_revision'] <= 0 %}
+                <span class="badge bg-danger">Aujourd'hui</span>
+              {% elif l['jours_avant_revision'] is not none and l['jours_avant_revision'] <= 30 %}
+                <span class="badge bg-warning text-dark">Dans {{ l['jours_avant_revision'] }}j</span>
+              {% elif l['jours_avant_revision'] is not none and l['jours_avant_revision'] <= 60 %}
+                <span class="badge bg-info text-dark">Dans {{ l['jours_avant_revision'] }}j</span>
+              {% else %}
+                <span class="text-muted small">{{ l['prochaine_revision'] }}</span>
+              {% endif %}
+              {% if l['date_derniere_revision'] %}
+                <div class="text-muted" style="font-size:.75rem">Dernière : {{ l['date_derniere_revision'] }}</div>
+              {% endif %}
+            {% else %}
+              <span class="text-muted">—</span>
+            {% endif %}
+          </td>
+
+          <td>{{ l['loyer_actuel']|montant_fr }}</td>
+
+          <td>
+            {% if l.is_commercial %}
+              <span class="text-muted">—</span>
+            {% elif l['ref_manquante'] %}
+              <span class="badge bg-danger"><i class="bi bi-exclamation me-1"></i>Non défini</span>
+            {% elif l['ref_introuvable'] %}
+              <span class="badge bg-warning text-dark" title="Cet indice n'est pas dans la base">
+                <i class="bi bi-search me-1"></i>{{ l['indice'] }}-{{ l['trimestre_ref'] }} introuvable
+              </span>
+            {% else %}
+              <span class="badge bg-secondary">{{ l['indice'] }}-{{ l['trimestre_ref'] }}</span>
+              <span class="small text-muted ms-1">{{ "%.2f"|format(l['irl_ref']) if l['irl_ref'] }}</span>
+            {% endif %}
+          </td>
+
+          <td>
+            {% if l.is_commercial %}
+              <span class="text-muted">—</span>
+            {% elif l['irl_dernier'] %}
+              <span class="badge bg-primary">{{ l['irl_dernier_cle'] }}</span>
+              <span class="small ms-1">{{ "%.2f"|format(l['irl_dernier']) }}</span>
+            {% else %}
+              <span class="text-muted">—</span>
+              <br><a href="{{ nav_url('indices_irl') }}" class="small text-info"
+                     title="Ajouter un indice IRL">
+                <i class="bi bi-plus-circle me-1"></i>Ajouter IRL
+              </a>
+            {% endif %}
+          </td>
+
+          <td>
+            {% if l.is_commercial %}
+              
+              {% if l.etat_commercial == 'references_a_completer' %}
+                <a href="{{ url_for('locatif.revision_references_commerciales', id_locataire=l.id_locataire) }}" class="badge bg-warning text-dark text-decoration-none" data-testid="pastille-references">{{ l.commercial_pastille }}</a>
+              {% else %}
+                <span class="badge bg-secondary" data-testid="pastille-calcul">{{ l.commercial_pastille }}</span>
+              {% endif %}
+            {% elif l['nouveau_loyer'] %}
+              <strong class="{% if l['variation_pct'] > 0 %}text-success{% elif l['variation_pct'] < 0 %}text-danger{% endif %}">
+                {{ l['nouveau_loyer']|montant_fr }}
+              </strong>
+              {% if l.get('alerte_encadrement') %}
+              <span class="badge bg-danger ms-1"
+                    title="Loyer révisé plafonné — dépassement encadrement zone tendue de {{ l.get('depassement_revise', 0)|montant_fr }} évité">
+                <i class="bi bi-exclamation-triangle"></i> Encadrement
+              </span>
+              {% endif %}
+              {% if l.get('plafonne_irl') and not l.get('is_commercial') %}
+              <span class="badge bg-warning text-dark ms-1"
+                    title="Plafonné à +{{ '%.1f'|format(l['variation_pct']) }} % — plafond légal IRL temporaire (Loi Pouvoir d'Achat, dispositif temporaire)">
+                <i class="bi bi-shield-exclamation"></i> Plafond 3,5 %
+              </span>
+              {% endif %}
+              {% if l.get('encadrement_non_controle') %}
+              <span class="badge bg-warning text-dark ms-1"
+                    title="Zone tendue : loyer de référence non renseigné sur le bien — le plafond d'encadrement ne peut pas être contrôlé">
+                <i class="bi bi-question-circle"></i> Réf. encadrement manquante
+              </span>
+              {% endif %}
+              {% if l.get('dpe_gel_bloque') %}
+              <span class="badge bg-danger ms-1"
+                    title="Gel des loyers — logement classé {{ l.get('dpe_classe') }} au DPE (art. 159 loi Climat & Résilience). Révision à la hausse interdite.">
+                <i class="bi bi-thermometer-snow"></i> Gel DPE {{ l.get('dpe_classe') }}
+              </span>
+              {% elif l.get('dpe_non_renseigne') %}
+              <span class="badge bg-warning text-dark ms-1"
+                    title="DPE non renseigné : complétez la fiche du bien pour vérifier le gel éventuel des loyers F/G (art. 159 loi Climat).">
+                <i class="bi bi-question-circle"></i> DPE à compléter
+              </span>
+              {% endif %}
+              
+              <div class="mt-1">{{ calc.justif_revision('liste-' ~ l['id_locataire'], l) }}</div>
+            {% else %}
+              <span class="text-muted small">
+                {% if l['ref_manquante'] %}Définir trimestre réf.
+                {% elif l['ref_introuvable'] %}Ajouter l'indice IRL
+                {% elif l.get('a_jour') %}<span class="text-success small"><i class="bi bi-check-circle me-1"></i>À jour</span>
+                {% else %}Données manquantes{% endif %}
+              </span>
+            {% endif %}
+          </td>
+
+          <td>
+            {% if l['variation_pct'] is not none %}
+              <span class="badge {% if l['variation_pct'] > 0 %}bg-success{% elif l['variation_pct'] < 0 %}bg-danger{% else %}bg-secondary{% endif %}">
+                {{ "%+.2f %%"|format(l['variation_pct']) }}
+              </span>
+            {% else %}—{% endif %}
+          </td>
+
+          <td>
+            {% if l.is_commercial %}
+              <a href="{{ url_for('locatif.revision_references_commerciales', id_locataire=l.id_locataire) }}"
+                 class="btn {% if l.etat_commercial == 'references_a_completer' %}btn-warning{% else %}btn-outline-secondary{% endif %} btn-sm">
+                <i class="bi bi-pencil me-1"></i>Références du bail
+              </a>
+            {% elif l.get('dpe_gel_bloque') %}
+              
+              <button class="btn btn-outline-danger btn-sm" disabled
+                      title="Gel des loyers — logement F/G au DPE (art. 159 loi Climat). Révision à la hausse interdite.">
+                <i class="bi bi-slash-circle me-1"></i>Bloqué (gel DPE)
+              </button>
+            {% elif l['nouveau_loyer'] and l['variation_pct'] and l['variation_pct'] != 0 %}
+              <div class="d-flex gap-1 flex-wrap">
+                <form method="post"
+                      action="{{ url_for('revision_appliquer_new', id_locataire=l['id_locataire']) }}"
+                      onsubmit='return confirm({{ ("Appliquer " ~ (l['nouveau_loyer']|montant_fr) ~ " à " ~ l['identite'] ~ " ?")|tojson }})' class="ux-formulaire">
+{% include '_navigation_champs.html' %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                  <input type="hidden" name="irl_empreinte" value="{{ l.irl_empreinte or '' }}">
+                  <input type="hidden" name="nouveau_loyer"    value="{{ l['nouveau_loyer'] }}">
+                  <input type="hidden" name="variation_pct"    value="{{ l['variation_pct'] }}">
+                  <input type="hidden" name="ancien_loyer"     value="{{ l['loyer_actuel'] }}">
+                  <input type="hidden" name="irl_ref"          value="{{ l['irl_ref'] or '' }}">
+                  <input type="hidden" name="irl_nouveau"      value="{{ l['irl_dernier'] or '' }}">
+                  <input type="hidden" name="trimestre_ref"    value="{{ l['trimestre_ref'] }}">
+                  <input type="hidden" name="indice"           value="{{ l['indice'] }}">
+                  <input type="hidden" name="trimestre_new"
+                    value="{{ l['irl_dernier_cle']|replace(l['indice']+'-','') if l['irl_dernier_cle'] else '' }}">
+                  <button class="btn btn-success btn-sm">
+                    <i class="bi bi-check2-circle me-1"></i>Appliquer
+                  </button>
+                </form>
+                {% if l['date_derniere_revision'] %}
+                <a href="{{ nav_url('revision_lettre_apercu', id_locataire=l['id_locataire']) }}"
+                   class="btn btn-outline-secondary btn-sm" target="_blank" title="Réimprimer la lettre">
+                  <i class="bi bi-envelope-paper"></i>
+                </a>
+                {% endif %}
+              </div>
+            {% elif l['ref_manquante'] %}
+              <a href="{{ nav_url('locataires_modifier', id_locataire=l['id_locataire']) }}"
+                 class="btn btn-warning btn-sm">
+                <i class="bi bi-pencil me-1"></i>Compléter
+              </a>
+            {% elif l['ref_introuvable'] %}
+                <a href="{{ nav_url('indices_irl') }}" class="btn btn-outline-danger btn-sm">
+                <i class="bi bi-plus-circle me-1"></i>Ajouter IRL
+              </a>
+            {% elif l.get('a_jour') %}
+              <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>À jour</span>
+            {% else %}
+              <button class="btn btn-secondary btn-sm" disabled>N/A</button>
+            {% endif %}
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="9" class="text-center text-muted py-4">Aucun locataire actif.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
