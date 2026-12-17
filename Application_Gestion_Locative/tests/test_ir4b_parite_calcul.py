@@ -71,6 +71,11 @@ def test_la_reference_est_ecrite_sur_un_ancetre_de_la_tete():
                                 capture_output=True, creationflags=0x00000040, timeout=60)
     if hors_depot.returncode != 0:
         pytest.skip("pas de dépôt git ici (copie `git archive`) : la filiation de la référence n'est pas vérifiable")
+    connu = subprocess.run(['git', 'cat-file', '-e', base + '^{commit}'], cwd=APP, stdin=subprocess.DEVNULL,
+                           capture_output=True, creationflags=0x00000040, timeout=60)
+    if connu.returncode != 0:
+        pytest.skip(f"le commit de base {base} de la référence est absent de ce dépôt (dépôt publié à un seul commit, "
+                    "sans l'historique du projet) : la filiation n'est vérifiable que dans le dépôt du projet")
     resultat = subprocess.run(['git', 'merge-base', '--is-ancestor', base, 'HEAD'], cwd=APP, stdin=subprocess.DEVNULL,
                               capture_output=True, creationflags=0x00000040, timeout=60)
     assert resultat.returncode == 0, (

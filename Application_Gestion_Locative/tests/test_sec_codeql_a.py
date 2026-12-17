@@ -215,6 +215,38 @@ def test_safe_next_url_garde_une_page_locale():
     with flask_app_module.app.test_request_context('/'):
         assert _safe_next_url(local) == local
 
+def _location_entiere(reponse, origine):
+    """Documentation retirée de la version publique."""
+    location = reponse.headers['Location']
+    return location[len(origine):] if location.startswith(origine) else location
+
+def test_bascule_densite_ramene_a_une_page_qui_n_est_pas_l_accueil(app_test):
+    """Documentation retirée de la version publique."""
+    page = _url('parametres.journal_audit_page')
+    assert page != _url('dashboard.index')
+    reponse = app_test.post(_url('parametres.basculer_densite_carte'), headers={'Referer': 'http://localhost' + page})
+    assert reponse.status_code == 302
+    assert _location_entiere(reponse, 'http://localhost') == page
+
+@pytest.mark.parametrize('endpoint', ['parametres.basculer_niveau_affichage', 'parametres.basculer_densite_carte'])
+@pytest.mark.parametrize('port_referent, attendu_est_la_page', [(5000, True), (6000, False)])
+def test_bascule_affichage_compare_aussi_le_port(app_test, endpoint, port_referent, attendu_est_la_page):
+    """Documentation retirée de la version publique."""
+    base = 'http://127.0.0.1:5000'
+    page = _url('parametres.journal_audit_page')
+    reponse = app_test.post(_url(endpoint), base_url=base,
+                            headers={'Referer': f'http://127.0.0.1:{port_referent}' + page})
+    assert reponse.status_code == 302
+    assert _location_entiere(reponse, base) == (page if attendu_est_la_page else '/')
+
+@pytest.mark.parametrize('endpoint', ['parametres.basculer_niveau_affichage', 'parametres.basculer_densite_carte'])
+@pytest.mark.parametrize('referent', ['http://localhost//exemple.org/x', 'http://localhost/\\exemple.org/x'])
+def test_bascule_affichage_chemin_du_meme_hote_qui_vise_un_autre_hote_mene_a_l_accueil(app_test, endpoint, referent):
+    """Documentation retirée de la version publique."""
+    reponse = app_test.post(_url(endpoint), headers={'Referer': referent})
+    assert reponse.status_code == 302
+    assert _location_entiere(reponse, 'http://localhost') == '/'
+
 @pytest.mark.parametrize('nom', ['rapprochement.html', 'rapprochement_recapitulatif.html'])
 def test_champs_caches_du_rapprochement_crees_par_le_dom(nom):
     """Documentation retirée de la version publique."""
@@ -579,16 +611,18 @@ def test_bords_com_lpt_exposants_sont_des_noms_reserves(flux_isole, identifiant)
     assert _tout_ce_qui_existe(bac) == avant and appels == []
 
 @pytest.mark.parametrize('identifiant', ['COM0', 'LPT0'])
-def test_bords_com_lpt_zero_sont_acceptes(flux_isole, identifiant):
+def test_bords_com_lpt_zero_sont_des_noms_reserves(flux_isole, identifiant):
     """Documentation retirée de la version publique."""
     from helpers import chemin_document_confine
     flux_mod, racine, bac, appels = flux_isole
-    chemin_document_confine(identifiant, racine=str(racine))
-    messages = _sauvegarder(flux_mod, identifiant)
-    assert messages == []
-    fichiers = os.listdir(racine / identifiant)
-    assert len(fichiers) == 1 and fichiers[0].endswith('_justificatif_fictif.txt')
-    assert len(appels) == 1 and appels[0]['id_transaction'] == identifiant
+    with pytest.raises(ValueError):
+        chemin_document_confine(identifiant, racine=str(racine))
+    assert flux_mod._cause_refus_confinement(identifiant) == "est un nom réservé par Windows"
+    avant = _tout_ce_qui_existe(bac)
+    texte = ' '.join(m for _, m in _sauvegarder(flux_mod, identifiant))
+    assert texte.startswith("Les justificatifs n'ont pas été enregistrés :")
+    assert 'nom réservé' in texte and 'séparateur' not in texte
+    assert _tout_ce_qui_existe(bac) == avant and appels == []
 
 def test_branche_finale_directe_ne_saute_jamais():
     """Documentation retirée de la version publique."""

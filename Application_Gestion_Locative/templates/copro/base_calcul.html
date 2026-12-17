@@ -88,7 +88,7 @@
         {% if e.date_ag_budget %}<span class="small text-muted">AG du {{ e.date_ag_budget|copro_date }}</span>{% endif %}
         {% if e.statut_budget == 'non_vote' %}<span class="small text-muted">décret du 17 mars 1967, art. 43 : {{ 'autorisé' if e.autorisation_art43 else 'autorisation non saisie' }}</span>{% endif %}
         <span class="small text-muted">{{ e.nb_appels }} appels prévus · {{ e.nb_appels_saisis }} saisi(s)</span>
-        <span class="small text-muted">Fonds de travaux : {% if e.fonds_travaux_annuel_centimes is none %}non saisi{% else %}{{ e.fonds_travaux_annuel_centimes|montant_fr }}{% endif %}</span>
+        <span class="small text-muted">Fonds de travaux : {% if e.fonds_travaux_annuel_centimes is none %}non saisi{% elif e.fonds_travaux_annuel_centimes is not integer %}illisible{% else %}{{ e.fonds_travaux_annuel_centimes|montant_fr }}{% endif %}</span>
         <span class="small text-muted">Comptes : {{ 'approuvés' if e.comptes_approuves == 1 else ('non approuvés' if e.comptes_approuves == 0 else 'inconnus') }}</span>
         <a class="btn btn-sm btn-outline-secondary py-0 ms-auto" href="{{ url_for('copro.modifier_objet', entite='exercice', ident=e.id_exercice) }}">Modifier</a>
         {{ supprimer('exercice', e.id_exercice, 'Supprimer cet exercice et son budget ?') }}
@@ -103,9 +103,9 @@
             {% set b = e.budget.get(c.id_cle) %}
             {% set mode_err = form_erreur == 'budget_' ~ e.id_exercice %}
             <tr><td>{{ c.libelle }}</td>
-              <td class="text-end"><input class="form-control form-control-sm text-end d-inline-block" name="vote_{{ c.id_cle }}" inputmode="decimal" aria-label="Budget voté, {{ c.libelle }}" value="{{ valeurs.get('vote_' ~ c.id_cle, '') if mode_err else ((b.montant_vote_centimes // 100 ~ ',' ~ '%02d'|format(b.montant_vote_centimes % 100)) if b else '') }}"></td>
-              <td class="text-end"><input class="form-control form-control-sm text-end d-inline-block" name="reel_{{ c.id_cle }}" inputmode="decimal" aria-label="Charges réelles, {{ c.libelle }}" value="{{ valeurs.get('reel_' ~ c.id_cle, '') if mode_err else ((b.charges_reelles_centimes // 100 ~ ',' ~ '%02d'|format(b.charges_reelles_centimes % 100)) if b and b.charges_reelles_centimes is not none else '') }}"></td>
-              <td class="text-end"><input class="form-control form-control-sm text-end d-inline-block" name="produits_{{ c.id_cle }}" inputmode="decimal" aria-label="Produits, {{ c.libelle }}" value="{{ valeurs.get('produits_' ~ c.id_cle, '') if mode_err else ((b.produits_centimes // 100 ~ ',' ~ '%02d'|format(b.produits_centimes % 100)) if b and b.produits_centimes else '') }}"></td></tr>
+              <td class="text-end"><input class="form-control form-control-sm text-end d-inline-block" name="vote_{{ c.id_cle }}" inputmode="decimal" aria-label="Budget voté, {{ c.libelle }}" value="{{ valeurs.get('vote_' ~ c.id_cle, '') if mode_err else (b.saisie.vote if b and b.saisie else ((b.montant_vote_centimes // 100 ~ ',' ~ '%02d'|format(b.montant_vote_centimes % 100)) if b else '')) }}"></td>
+              <td class="text-end"><input class="form-control form-control-sm text-end d-inline-block" name="reel_{{ c.id_cle }}" inputmode="decimal" aria-label="Charges réelles, {{ c.libelle }}" value="{{ valeurs.get('reel_' ~ c.id_cle, '') if mode_err else (b.saisie.reel if b and b.saisie else ((b.charges_reelles_centimes // 100 ~ ',' ~ '%02d'|format(b.charges_reelles_centimes % 100)) if b and b.charges_reelles_centimes is not none else '')) }}"></td>
+              <td class="text-end"><input class="form-control form-control-sm text-end d-inline-block" name="produits_{{ c.id_cle }}" inputmode="decimal" aria-label="Produits, {{ c.libelle }}" value="{{ valeurs.get('produits_' ~ c.id_cle, '') if mode_err else (b.saisie.produits if b and b.saisie else ((b.produits_centimes // 100 ~ ',' ~ '%02d'|format(b.produits_centimes % 100)) if b and b.produits_centimes else '')) }}"></td></tr>
           {% endfor %}
           </tbody></table></div>
         <button class="btn btn-outline-secondary btn-sm" type="submit">Enregistrer le budget</button>
@@ -134,7 +134,7 @@
       <div class="d-flex flex-wrap align-items-center gap-2">
         <strong>{{ t.objet }}</strong>
         <span class="small text-muted">AG du {{ t.date_ag|copro_date }}{% if t.numero_resolution %} · résolution {{ t.numero_resolution }}{% endif %}</span>
-        <span class="sy-montant">{{ t.montant_vote_centimes|montant_fr }}</span>
+        <span class="sy-montant">{% if t.montant_vote_centimes is integer %}{{ t.montant_vote_centimes|montant_fr }}{% else %}illisible{% endif %}</span>
         <span class="sy-pastille sy-pastille-{{ 'conforme' if t.complet else 'verifier' }}" title="Somme des fractions de l’échéancier">échéancier {{ t.fractions }}</span>
         <a class="btn btn-sm btn-outline-secondary py-0 ms-auto" href="{{ url_for('copro.modifier_objet', entite='travaux', ident=t.id_travaux) }}">Modifier</a>
         {{ supprimer('travaux', t.id_travaux, 'Supprimer ces travaux et leur échéancier ?') }}

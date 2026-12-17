@@ -1,10 +1,10 @@
 """Documentation retirée de la version publique."""
-from urllib.parse import urlsplit, parse_qsl, urlencode, quote, unquote
+from urllib.parse import urlsplit, urlparse, parse_qsl, urlencode, quote, unquote
 import json
 import logging
 import re
 
-from flask import current_app, request, url_for, jsonify, get_flashed_messages, session
+from flask import current_app, request, url_for, jsonify, get_flashed_messages, session, redirect
 from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 from werkzeug.exceptions import HTTPException
 
@@ -33,6 +33,15 @@ def _url_locale(valeur):
     if re.search(r'\.(?:pdf|xlsx?|csv|docx?|zip|png|jpe?g|gif|webp|bmp|avif)$', cible.path, re.I):
         return None
     return cible.path + ('?' + cible.query if cible.query else '') + ('#' + cible.fragment if cible.fragment else '')
+
+def rediriger_localement(cible, defaut):
+    """Documentation retirée de la version publique."""
+    cible = (cible or '').replace('\\', '')
+    if (cible.startswith('/') and not cible.startswith('//')
+            and not any(ord(c) < 32 or ord(c) == 127 for c in cible)
+            and not urlparse(cible).netloc and not urlparse(cible).scheme):
+        return redirect(cible)
+    return redirect(defaut)
 
 def _signeur():
     return URLSafeTimedSerializer(current_app.secret_key, salt='navigation-unifiee-v1')

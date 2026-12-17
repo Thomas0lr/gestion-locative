@@ -4,7 +4,7 @@ import re
 import sqlite3
 from datetime import date as _date_sya
 
-from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
+from flask import Blueprint, abort, current_app, flash, redirect, render_template, request, url_for
 
 from db import copro_controle as cc
 from db.copro_controle import CoproInvalide
@@ -184,17 +184,128 @@ def _options_communes(conn):
             'comptes_approuves': [('', 'Inconnu'), ('1', 'Approuvés'), ('0', 'Non approuvés')],
             'nature': [(n, LIBELLES_NATURE[n]) for n in cc.NATURES_LIGNE]}
 
+ERREURS_DE_DONNEES = (TypeError, ValueError)
+PHRASE_LOT_NON_CONTROLE = ("Ce lot n'a pas pu être contrôlé : une donnée de ce lot ou de sa copropriété ne se lit pas "
+                           "(tantièmes, exercice, budget ou travaux).")
+RENVOI_MONTANT = "se règle par la suppression proposée sur la ligne du montant illisible"
+CHAMPS_BUDGET = (('vote', 'montant_vote_centimes'), ('reel', 'charges_reelles_centimes'), ('produits', 'produits_centimes'))
+
+class _LotNonControle(Exception):
+    """Documentation retirée de la version publique."""
+
+    def __init__(self, erreur):
+        super().__init__(erreur)
+        self.erreur = erreur
+
+def _budget_a_afficher(exercice):
+    """Documentation retirée de la version publique."""
+    for ligne in exercice['budget'].values():
+        ligne['saisie'] = None
+        if any(cc._montant_illisible(ligne[champ], True) for _cle, champ in CHAMPS_BUDGET):
+            ligne['saisie'] = {cle: ligne[champ] if cc._montant_illisible(ligne[champ], True) else euros_saisie(ligne[champ])
+                               for cle, champ in CHAMPS_BUDGET}
+            current_app.logger.warning("copro : budget de l'exercice %s a un montant illisible", exercice['id_exercice'])
+
+def _journaliser_lignes_illisibles(id_lot, lignes):
+    """Documentation retirée de la version publique."""
+    for champ in sorted({l['champ'] for l in lignes}):
+        current_app.logger.warning("copro : lot %s a une ligne illisible (%s)", id_lot, champ)
+
+def _lot_illisible(id_lot):
+    """Documentation retirée de la version publique."""
+    with get_db_context() as conn:
+        lignes = cc.lignes_illisibles(conn, id_lot)
+        lot = next((l for l in cc.lister_lots(conn) if l['id_lot'] == id_lot), None) if lignes else None
+    if lot is None:
+        return None
+    _journaliser_lignes_illisibles(id_lot, lignes)
+    return lot, lignes
+
+def _objets_a_montant_illisible(lignes):
+    """Documentation retirée de la version publique."""
+    bloques = set()
+    for l in lignes:
+        if l['champ'] == 'montant':
+            if l['objet'] == 'releve':
+                bloques.add(('releve', l['id']))
+            elif l['objet'] == 'ecriture':
+                bloques.add(('releve', l['id_releve']))
+            elif l['objet'] == 'appel':
+                bloques.add(('appel', l['id']))
+    presents = {(l['objet'], l['id'], l['champ']) for l in lignes}
+    doubles = {(objet, ident) for objet, ident, champ in presents if champ == 'montant' and (objet, ident, 'date') in presents}
+    return bloques, doubles
+
+def _ligne_illisible_affichee(l, bloques=frozenset(), doubles=frozenset()):
+    """Documentation retirée de la version publique."""
+    objet, champ, jour = l['objet'], l['champ'], dates_fr(l['date'])
+    appel = f"appel n° {l['rang']}" if l['rang'] else f"appel hors budget exigible le {jour}"
+    nom = {'paiement': f"Paiement du {jour}", 'releve': f"Relevé du {jour}", 'ecriture': f"Écriture du relevé du {jour}",
+           'appel_ligne': f"Ligne de l'{appel}"}.get(objet) or appel.capitalize()
+    cle = f"{objet}-{l['id']}" + ('-montant' if champ == 'montant' and (objet, l['id']) in doubles else '')
+    sortie = {'cle': cle, 'nom': nom, 'champ': f"{champ} illisible", 'lien': None, 'renvoi': None, 'suppression': None}
+    if objet == 'ecriture' and champ == 'date':
+        if ('releve', l['id_releve']) in bloques:
+            sortie['renvoi'] = RENVOI_MONTANT
+        else:
+            sortie['lien'] = (url_for('copro.releve_ecritures', id_releve=l['id_releve']), 'Corriger les écritures')
+    elif objet in ('releve', 'appel') and champ == 'date':
+        if (objet, l['id']) in bloques:
+            sortie['renvoi'] = RENVOI_MONTANT
+        else:
+            sortie['lien'] = (url_for('copro.modifier_objet', entite=objet, ident=l['id']), 'Corriger')
+    elif objet in ('ecriture', 'releve'):
+
+        sortie['suppression'] = (url_for('copro.supprimer_objet', entite='releve', ident=l['id_releve'] or l['id']),
+                                 'Supprimer ce relevé', f"supprime le relevé du {jour} et toutes ses écritures, à saisir de nouveau")
+    elif objet == 'appel':
+        sortie['suppression'] = (url_for('copro.supprimer_objet', entite='appel', ident=l['id']), 'Supprimer cet appel',
+                                 f"supprime l'{appel} et toutes ses lignes, à saisir de nouveau")
+    elif objet == 'appel_ligne':
+        sortie['suppression'] = (url_for('copro.supprimer_objet', entite='appel_ligne', ident=l['id']),
+                                 "Supprimer cette ligne d'appel", "puis ajoutez-la de nouveau sur la page du lot")
+    else:
+        sortie['suppression'] = (url_for('copro.supprimer_objet', entite='paiement', ident=l['id']), 'Supprimer ce paiement',
+                                 "puis saisissez-le de nouveau")
+    return sortie
+
+def _page_lot_illisible(id_lot, statut=200, **kw):
+    """Documentation retirée de la version publique."""
+    trouve = _lot_illisible(id_lot)
+    if trouve is None:
+        return None
+    lot, lignes = trouve
+    bloques, doubles = _objets_a_montant_illisible(lignes)
+    return _rendre('copro/lot_illisible.html', statut, lot=lot, erreur=kw.get('erreur'),
+                   lignes=[_ligne_illisible_affichee(l, bloques, doubles) for l in lignes])
+
+def _page_lot_non_controle(id_lot, erreur, statut=200, **kw):
+    """Documentation retirée de la version publique."""
+    with get_db_context() as conn:
+        lot = next((l for l in cc.lister_lots(conn) if l['id_lot'] == id_lot), None)
+    if lot is None:
+        abort(404)
+    current_app.logger.warning("copro : lot %s non contrôlé (%s)", id_lot, erreur)
+    return _rendre('copro/lot_illisible.html', statut, lot=lot, lignes=[], erreur=kw.get('erreur'),
+                   non_controle=PHRASE_LOT_NON_CONTROLE, url_copro=url_for('copro.base_calcul', id_copro=lot['id_copro']))
+
 def _page_synthese(statut=200, **kw):
     with get_db_context() as conn:
         lignes = cc.synthese_tous_les_lots(conn)
         coproprietes = [c for c in cc.lister_coproprietes(conn) if not c['nb_lots']]
         options = _options_communes(conn)
     for ligne in lignes:
-        ligne['statut'] = statut_global(ligne)
-    totaux = {'lots': len(lignes), 'ecarts': sum(l['nb_ecarts'] for l in lignes),
-              'a_justifier': sum(l['a_justifier_centimes'] for l in lignes),
-              'a_justifier_defaveur': sum(l['a_justifier_defaveur_centimes'] for l in lignes),
-              'a_justifier_faveur': sum(l['a_justifier_faveur_centimes'] for l in lignes)}
+        if ligne.get('illisible'):
+            current_app.logger.warning("copro : lot %s illisible pour la synthèse (%s)", ligne['id_lot'], ligne['illisible'])
+            ligne['statut'] = cc.A_VERIFIER
+        else:
+            ligne['statut'] = statut_global(ligne)
+    lisibles = [l for l in lignes if not l.get('illisible')]
+
+    totaux = {'lots': len(lignes), 'a_verifier': len(lignes) - len(lisibles), 'ecarts': sum(l['nb_ecarts'] for l in lisibles),
+              'a_justifier': sum(l['a_justifier_centimes'] for l in lisibles),
+              'a_justifier_defaveur': sum(l['a_justifier_defaveur_centimes'] for l in lisibles),
+              'a_justifier_faveur': sum(l['a_justifier_faveur_centimes'] for l in lisibles)}
     return _rendre('copro/synthese.html', statut, lignes=lignes, sans_lot=coproprietes, totaux=totaux,
                    options=options, **kw)
 
@@ -217,11 +328,17 @@ def _page_copro(id_copro, statut=200, **kw):
             e['nb_appels_saisis'] = cc._compte(conn, "SELECT COUNT(*) FROM copro_appels WHERE id_exercice = ?",
                                                (e['id_exercice'],))
             e['roles'] = cc.roles_pieces_exercice(e)
+            _budget_a_afficher(e)
         travaux = cc._requete(conn, "SELECT * FROM copro_travaux WHERE id_copro = ? ORDER BY date_ag DESC, id_travaux",
                               (id_copro,))
         for t in travaux:
             t['echeances'] = cc._requete(conn, "SELECT * FROM copro_travaux_echeances WHERE id_travaux = ? ORDER BY rang",
                                          (t['id_travaux'],))
+            if any(cc._montant_illisible(e[champ]) for e in t['echeances'] for champ in ('fraction_num', 'fraction_den')):
+
+                current_app.logger.warning("copro : échéancier des travaux %s illisible", t['id_travaux'])
+                t['fractions'], t['complet'] = 'illisible', False
+                continue
             somme = sum((cc.Fraction(e['fraction_num'], e['fraction_den']) for e in t['echeances']), cc.Fraction(0))
             t['fractions'] = f"{somme.numerator}/{somme.denominator}"
             t['complet'] = somme == 1
@@ -241,12 +358,19 @@ def _page_copro(id_copro, statut=200, **kw):
                    documents=documents, **kw)
 
 def _page_lot(id_lot, exercice_demande=None, statut=200, **kw):
+    illisible = _page_lot_illisible(id_lot, statut, **kw)
+    if illisible is not None:
+        return illisible
+    try:
+        with get_db_context() as conn:
+            res = cc.controler_lot_sql(conn, id_lot)
+            if res is None:
+                abort(404)
+            dossier = res['dossier']
+            propositions = cc.proposer_paiements(conn, id_lot)
+    except ERREURS_DE_DONNEES as exc:
+        return _page_lot_non_controle(id_lot, type(exc).__name__, statut, **kw)
     with get_db_context() as conn:
-        res = cc.controler_lot_sql(conn, id_lot)
-        if res is None:
-            abort(404)
-        dossier = res['dossier']
-        propositions = cc.proposer_paiements(conn, id_lot)
         documents = cc.documents_proposables(conn, dossier['copro']['id_copro'])
         options = _options_communes(conn)
         pieces_appel = cc.pieces_par_objet(conn, 'appel', [a['id_appel'] for a in dossier['appels']])
@@ -282,7 +406,7 @@ def _page_lot(id_lot, exercice_demande=None, statut=200, **kw):
     options['id_travaux'] = [('', '—')] + [(str(t['id_travaux']), t['objet']) for t in dossier['travaux'].values()]
     options['id_exercice_regularise'] = [('', 'Selon la date de l’appel')] + options['id_exercice'][1:]
     options['id_releve_bancaire'] = [('', 'Saisie libre (aucun débit choisi)')] + [
-        (p['id_ligne'], f"{date_fr(p['date_operation'])} · {p['libelle'][:40]} · {montant_fr(p['montant_centimes'])}",
+        (p['id_ligne'], f"{_filtre_date(p['date_operation'])} · {p['libelle'][:40]} · {montant_fr(p['montant_centimes'])}",
          euros_saisie(p['montant_centimes'])) for p in propositions]
     return _rendre('copro/controle.html', statut, lot=dossier['lot'], copro=dossier['copro'], syndic=dossier['syndic'],
                    exercices=exercices, id_exercice=id_exercice, appels=appels, regul=regul, compte=res['compte'],
@@ -355,6 +479,219 @@ def base_calcul(id_copro):
 def controle(id_lot):
     return _page_lot(id_lot, request.args.get('exercice'))
 
+PHRASE_PIECE_NON_ENREGISTREE = "Le changement de pièce n'est pas enregistré : refaites-le après avoir confirmé la somme."
+
+RESERVE_LOT_ILLISIBLE = "Le lot n° {numero} ({copro}) a une ligne illisible : les lignes « payé en banque » de ce compte sont à vérifier."
+RESERVE_LOT_NON_CONTROLE = ("Le lot n° {numero} ({copro}) n'a pas pu être contrôlé : les lignes « payé en banque » de ce compte "
+                            "sont à vérifier.")
+
+RESERVE_DEBIT_DATE_ILLISIBLE = ("Le débit bancaire « {libelle} » de {montant} a une date illisible : il n'est rapproché d'aucune "
+                                "écriture, et les lignes « payé en banque » de ce compte sont à vérifier. Supprimez-le sur l'écran "
+                                "du relevé bancaire, puis importez de nouveau ce relevé avec une date lisible.")
+RESERVE_PARTAGE_IMPOSSIBLE = ("Les autres lots de la société n'ont pas pu être comparés à ce compte : "
+                              "les lignes « payé en banque » sont à vérifier.")
+
+def _contexte_compte(id_lot, exercice_demande):
+    mis_de_cote = []
+    with get_db_context() as conn:
+        try:
+            res = cc.controler_lot_sql(conn, id_lot)
+            propositions = cc.proposer_paiements(conn, id_lot) if res is not None else None
+        except ERREURS_DE_DONNEES as exc:
+            raise _LotNonControle(type(exc).__name__) from exc
+        if res is None:
+            abort(404)
+        rattaches = cc.debits_rattaches(conn, res['dossier']['paiements'])
+
+        entrees = []
+        for autre in cc.lots_de_la_societe(conn, id_lot):
+            if autre == id_lot:
+                entrees.append((autre, (res['dossier'], cc.debits_pointables(
+                    res['compte'], [p for p in propositions if p['correspond_syndic']]))))
+                continue
+            champs = cc.lignes_illisibles(conn, autre)
+            if champs:
+                _journaliser_lignes_illisibles(autre, champs)
+                mis_de_cote.append((autre, RESERVE_LOT_ILLISIBLE))
+                continue
+            try:
+                res_l, props_l = cc.controler_lot_sql(conn, autre), cc.proposer_paiements(conn, autre)
+                entree = (res_l['dossier'], cc.debits_pointables(res_l['compte'], [p for p in props_l if p['correspond_syndic']]))
+                cc.pointages_lots([entree])
+            except ERREURS_DE_DONNEES as exc:
+                current_app.logger.warning("copro : lot %s non contrôlé pour le partage des débits (%s)", autre, type(exc).__name__)
+                mis_de_cote.append((autre, RESERVE_LOT_NON_CONTROLE))
+                continue
+            entrees.append((autre, entree))
+        noms = {l['id_lot']: l for l in cc.lister_lots(conn)} if mis_de_cote else {}
+    reserve_partage = [(phrase.format(numero=noms[a]['numero_lot'], copro=noms[a]['nom_copro']),
+                        (url_for('copro.compte_lot', id_lot=a), f"Ouvrir le lot n° {noms[a]['numero_lot']}"))
+                       for a, phrase in mis_de_cote]
+
+    debits = [p for p in propositions if p['correspond_syndic']]
+    reserve_partage += [(RESERVE_DEBIT_DATE_ILLISIBLE.format(libelle=(d['libelle'] or '')[:40], montant=montant_fr(d['montant_centimes'])),
+                         (url_for('rapprochement.rapprochement', id_ligne=d['id_ligne']), 'Ouvrir ce débit'))
+                        for d in cc.debits_a_date_illisible(debits)]
+    entree_propre = next(e for i, e in entrees if i == id_lot)
+    try:
+        tous = cc.pointages_lots([e for _i, e in entrees])
+        pointages = tous[[i for i, _e in entrees].index(id_lot)]
+    except ERREURS_DE_DONNEES as exc:
+        current_app.logger.warning("copro : lots de la société illisibles ensemble pour le partage des débits (%s)", type(exc).__name__)
+        reserve_partage.append((RESERVE_PARTAGE_IMPOSSIBLE, None))
+        tous = None
+        pointages = cc.pointages_lots([entree_propre])[0]
+
+    debits_autres_lots = {}
+    for (ident, entree), pointages_lot in zip(entrees, tous or []):
+        if ident != id_lot:
+            for p in pointages_lot.values():
+                for debit in p.get('debits_pris', []):
+                    debits_autres_lots.setdefault(debit, entree[0]['lot']['numero_lot'])
+    reserve = bool(reserve_partage)
+    if reserve:
+        pointages = cc.marquer_a_verifier(pointages)
+
+    pointages = cc.marquer_debits_illisibles(pointages, cc.debits_a_date_illisible(debits))
+    dossier = res['dossier']
+    exercices = sorted(dossier['exercices'], key=lambda e: e['date_debut'], reverse=True)
+    exercice, message = None, None
+    if exercice_demande and exercice_demande != 'tous':
+        exercice = next((e for e in exercices if str(e['id_exercice']) == str(exercice_demande)), None)
+        if exercice is None:
+            message = "Cet exercice n’appartient pas à la copropriété de ce lot : tout l’historique est affiché."
+    periode = (exercice['date_debut'], exercice['date_fin']) if exercice else None
+    return dict(lot=dossier['lot'], copro=dossier['copro'], syndic=dossier['syndic'], exercices=exercices, reserve_partage=reserve_partage,
+                exercice=exercice, id_exercice=exercice['id_exercice'] if exercice else None, message=message,
+                tableau=cc.lignes_compte(res, rattaches, exercice), debits=debits, pointages=pointages,
+                libelles_etat=cc.LIBELLES_ETAT,
+                conclusion=cc.conclusion_compte(res['compte'], res['appels'], debits, periode, pointages, reserve=reserve,
+                                                debits_autres_lots=debits_autres_lots))
+
+@bp.route('/lot/<int:id_lot>/compte')
+def compte_lot(id_lot):
+    illisible = _page_lot_illisible(id_lot)
+    if illisible is not None:
+        return illisible
+    try:
+        contexte = _contexte_compte(id_lot, request.args.get('exercice'))
+    except _LotNonControle as non_controle:
+        return _page_lot_non_controle(id_lot, non_controle.erreur)
+    return _rendre('copro/compte.html', **contexte)
+
+COLONNES_COMPTE = ('Date', 'Libellé', 'Appelé par le syndic', 'Recalculé', 'Écart', 'Paiement', 'Débit bancaire rattaché',
+                   'Solde selon le syndic', 'Solde reçu cumulé', 'Solde recalculé cumulé')
+FORMAT_EUROS = '#,##0.00 "€"'
+
+@bp.route('/lot/<int:id_lot>/compte.xlsx')
+def compte_lot_xlsx(id_lot):
+    """Documentation retirée de la version publique."""
+    import io
+    from flask import send_file
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    if _lot_illisible(id_lot) is not None:
+        return redirect(url_for('copro.compte_lot', id_lot=id_lot))
+    try:
+        c = _contexte_compte(id_lot, request.args.get('exercice'))
+    except _LotNonControle:
+        return redirect(url_for('copro.compte_lot', id_lot=id_lot))
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Compte du lot'
+    gras = Font(bold=True)
+    ws.append([f"Compte copropriétaire du lot {c['lot']['numero_lot']} (positif = dû par la SCI)"])
+    ws['A1'].font = gras
+    if c['exercice']:
+        ws.append([f"Exercice du {date_fr(c['exercice']['date_debut'])} au {date_fr(c['exercice']['date_fin'])}"])
+    else:
+        ws.append(['Tout l’historique'])
+    ws.append([])
+    ws.append(list(COLONNES_COMPTE))
+    for cellule in ws[4]:
+        cellule.font = gras
+
+    def euros(centimes):
+        return None if centimes is None else centimes / 100
+
+    def ecrire(valeurs):
+        ws.append(valeurs)
+        for cellule in ws[ws.max_row]:
+            if isinstance(cellule.value, (int, float)) and not isinstance(cellule.value, bool):
+                cellule.number_format = FORMAT_EUROS
+
+    tableau = c['tableau']
+    if tableau['debut']:
+        d = tableau['debut']
+        ecrire([_filtre_date(d['date']), d['libelle'], None, None, None, None, None, None,
+                euros(d['solde_recu_centimes']),
+                euros(d['solde_recalcule_centimes']) if d['solde_recalcule_centimes'] is not None else 'incomplet'])
+    for l in tableau['lignes']:
+        debit = l['debit']
+        ecrire([_filtre_date(l['date']), l['libelle'], euros(l['appele_centimes']),
+                'base manquante' if l['base_manquante'] else euros(l['recalcule_centimes']),
+                euros(l['ecart_centimes']), euros(l['paiement_centimes']),
+                f"{_filtre_date(debit['date_operation'])} {debit['libelle']}".strip() if debit else None,
+                euros(l['solde_syndic_centimes']), euros(l['solde_recu_centimes']),
+                euros(l['solde_recalcule_centimes']) if l['solde_recalcule_centimes'] is not None else 'incomplet'])
+    ws.append([])
+    ws.append(['Conclusion'])
+    ws.cell(row=ws.max_row, column=1).font = gras
+    concl = c['conclusion']
+
+    ws.append([concl['phrase_releve']])
+    for _code, phrase in concl['lignes_parts']:
+        ws.append(['    ' + phrase])
+    if concl['details_inexplique']:
+        ws.append([f"{concl['titre_details_inexplique']} {' ; '.join(concl['details_inexplique'])}"])
+    for phrase in (concl['phrase_ecritures'], concl['phrase_verification']):
+        if phrase:
+            ws.append([phrase])
+    ws.append([concl['phrase_paiements']])
+    for phrase, _lien in c['reserve_partage']:
+        ws.append([phrase])
+    ws.append([])
+    ws.append(['Débits au syndic non enregistrés comme paiements'])
+    ws.cell(row=ws.max_row, column=1).font = gras
+    if c['debits']:
+        for p in c['debits']:
+            ecrire([_filtre_date(p['date_operation']), p['libelle'], euros(p['montant_centimes'])])
+    else:
+        ws.append(['Aucun.'])
+    if any(not p.get('sans_ecriture') for p in c['pointages'].values()):
+        ws2 = wb.create_sheet('Écritures du syndic')
+        ws2.append(['Relevé du', 'Date', 'Libellé', 'Débit', 'Crédit', 'État', 'Cause'])
+        for cellule in ws2[1]:
+            cellule.font = gras
+        for l in c['tableau']['lignes']:
+            p = c['pointages'].get(l['id']) if l['type'] == 'releve' else None
+            for e in (p['ecritures'] if p else []):
+                ws2.append([_filtre_date(l['date']), _filtre_date(e['date_ecriture']), e['libelle'],
+                            euros(e['debit_centimes']) or None, euros(e['credit_centimes']) or None,
+                            cc.LIBELLES_ETAT[e['etat']], e['cause']])
+                for cellule in ws2[ws2.max_row]:
+                    if isinstance(cellule.value, (int, float)) and not isinstance(cellule.value, bool):
+                        cellule.number_format = FORMAT_EUROS
+            for titre, cle, champ in (('Paiement absent du relevé du syndic', 'paiements_absents', 'date_paiement'),
+                                      ('Appel absent du relevé', 'appels_absents', 'date_exigibilite'),
+                                      ('Paiement antérieur à la période du relevé (hors période)', 'paiements_hors_periode',
+                                       'date_paiement')):
+                for x in (p[cle] if p else []):
+                    ws2.append([_filtre_date(l['date']), _filtre_date(x[champ]), titre, None, None, None, None])
+                    ws2.cell(row=ws2.max_row, column=5 if cle == 'paiements_absents' or cle == 'paiements_hors_periode' else 4,
+                             value=euros(x.get('montant_centimes') if 'montant_centimes' in x else x['total_annonce_centimes']))
+        for lettre, largeur in (('A', 14), ('B', 14), ('C', 40), ('D', 14), ('E', 14), ('F', 14), ('G', 70)):
+            ws2.column_dimensions[lettre].width = largeur
+    ws.column_dimensions['A'].width = 14
+    ws.column_dimensions['B'].width = 52
+    for colonne in 'CDEFGHIJ':
+        ws.column_dimensions[colonne].width = 22
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return send_file(buf, as_attachment=True, download_name=f'compte_copro_lot{id_lot}.xlsx',
+                     mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+
 @bp.route('/<entite>/<int:ident>/modifier', methods=['GET', 'POST'])
 def modifier_objet(entite, ident):
     if entite not in SPECS:
@@ -390,7 +727,18 @@ def modifier_objet(entite, ident):
         try:
             valeurs = _lire(entite, request.form)
             with get_db_context(commit=True) as conn:
-                cc.modifier(conn, entite, ident, **valeurs)
+                if entite == 'releve':
+                    cc.modifier_releve(conn, ident, valeurs, _couple_confirme(request.form.get('somme_confirmee')))
+                else:
+                    cc.modifier(conn, entite, ident, **valeurs)
+        except cc.SommeEcrituresDifferente as refus:
+            saisi = {nom: request.form.get(nom, '') for nom in ('date_arrete', 'solde_annonce_centimes')}
+            erreur = message_refus(refus)
+
+            if str(ligne['id_document'] or '') != (request.form.get('id_document') or '').strip():
+                erreur += ' ' + PHRASE_PIECE_NON_ENREGISTREE
+            return _page_ecritures(ident, 422, erreur=erreur, entete_saisi=saisi,
+                                   somme_info=(refus.calcule_centimes, refus.imprime_centimes))
         except ERREURS_SAISIE as refus:
             return _rendre('copro/modifier.html', 422, entite=entite, ident=ident, options=options, documents=documents,
                            retour=page, erreur=message_refus(refus), valeurs=_brut(entite, request.form))
@@ -858,6 +1206,95 @@ def releve_nouveau(id_lot):
         flash(f"{TITRES['releve']} enregistré(e).", 'success')
         return _aller(('lot', id_lot))
     return _page_releve(id_lot, request.args.get('depuis_document') or None)
+
+NB_ECRITURES_DEPART, PAS_AJOUT = 10, 10
+
+def _nb_lignes(valeurs, minimum):
+    try:
+        n = int(valeurs.get('nb_lignes') or minimum)
+    except (TypeError, ValueError):
+        n = minimum
+    return max(minimum, min(n, cc.MAX_ECRITURES + 1))
+
+def _euros_ou_refus(brut, libelle):
+    brut = (brut or '').strip()
+    if not brut:
+        return None
+    centimes = montant_saisi_en_centimes(brut)
+    if centimes is None:
+        raise CoproInvalide(f"{libelle} : montant illisible (saisissez par exemple 1 234,56).")
+    return centimes
+
+def _entete_releve(form):
+    return {'date_arrete': (form.get('date_arrete') or '').strip() or None,
+            'solde_annonce_centimes': _euros_ou_refus(form.get('solde_annonce_centimes'), 'Solde annoncé'),
+            'solde_precedent_centimes': _euros_ou_refus(form.get('solde_precedent_centimes'), 'Solde précédent')}
+
+def _lire_ecritures(form):
+    """Documentation retirée de la version publique."""
+    ecritures = []
+    for i in range(1, _nb_lignes(form, 1) + 1):
+        date_e, libelle = (form.get(f'e{i}_date') or '').strip(), (form.get(f'e{i}_libelle') or '').strip()
+        debit, credit = (form.get(f'e{i}_debit') or '').strip(), (form.get(f'e{i}_credit') or '').strip()
+        if not (date_e or libelle or debit or credit):
+            continue
+        ecritures.append({'_nom': f"Écriture n° {i}", 'date_ecriture': date_e, 'libelle': libelle,
+                          'debit_centimes': _euros_ou_refus(debit, f"Écriture n° {i} : débit"),
+                          'credit_centimes': _euros_ou_refus(credit, f"Écriture n° {i} : crédit")})
+    return ecritures
+
+def _page_ecritures(id_releve, statut=200, valeurs=None, erreur=None, somme_info=None, entete_saisi=None):
+    """Documentation retirée de la version publique."""
+    with get_db_context() as conn:
+        releve = cc._ligne(conn, 'copro_releves', 'id_releve', id_releve)
+        if releve is None:
+            abort(404)
+        lot = cc._ligne(conn, 'copro_lots', 'id_lot', releve['id_lot'])
+        copro = cc._ligne(conn, 'copro_coproprietes', 'id_copro', lot['id_copro'])
+        existantes = cc.lire_ecritures_releves(conn, [id_releve]).get(id_releve, [])
+    if valeurs is None:
+        valeurs = {'date_arrete': releve['date_arrete'], 'solde_annonce_centimes': euros_saisie(releve['solde_annonce_centimes']),
+                   'solde_precedent_centimes': euros_saisie(releve['solde_precedent_centimes']),
+                   'nb_lignes': str(max(NB_ECRITURES_DEPART, len(existantes)))}
+        for i, e in enumerate(existantes, 1):
+            valeurs.update({f'e{i}_date': e['date_ecriture'], f'e{i}_libelle': e['libelle'],
+                            f'e{i}_debit': euros_saisie(e['debit_centimes']) if e['debit_centimes'] else '',
+                            f'e{i}_credit': euros_saisie(e['credit_centimes']) if e['credit_centimes'] else ''})
+        valeurs.update(entete_saisi or {})
+    return _rendre('copro/releve_ecritures.html', statut, releve=releve, lot=lot, copro=copro, valeurs=valeurs, erreur=erreur,
+                   nb_lignes=_nb_lignes(valeurs, NB_ECRITURES_DEPART), somme_info=somme_info,
+                   precedent_saisi=bool((valeurs.get('solde_precedent_centimes') or '').strip()),
+                   retour=url_for('copro.compte_lot', id_lot=lot['id_lot']),
+                   action=url_for('copro.releve_ecritures', id_releve=id_releve))
+
+@bp.route('/releve/<int:id_releve>/ecritures', methods=['GET', 'POST'])
+def releve_ecritures(id_releve):
+    """Documentation retirée de la version publique."""
+    if request.method == 'GET':
+        return _page_ecritures(id_releve)
+    form = request.form
+    with get_db_context() as conn:
+        releve = cc._ligne(conn, 'copro_releves', 'id_releve', id_releve)
+    if releve is None:
+        abort(404)
+    valeurs = dict(form.items())
+    if form.get('geste') == 'ajouter':
+        valeurs['nb_lignes'] = str(min(_nb_lignes(form, NB_ECRITURES_DEPART) + PAS_AJOUT, cc.MAX_ECRITURES))
+        return _page_ecritures(id_releve, 200, valeurs=valeurs)
+    try:
+        entete = _entete_releve(form)
+        ecritures = _lire_ecritures(form)
+        confirme = _couple_confirme(form.get('somme_confirmee'))
+        with get_db_context(commit=True) as conn:
+            cc.remplacer_ecritures_releve(conn, id_releve, entete, ecritures, confirme)
+    except cc.SommeEcrituresDifferente as refus:
+        return _page_ecritures(id_releve, 422, valeurs=valeurs, erreur=message_refus(refus),
+                               somme_info=(refus.calcule_centimes, refus.imprime_centimes))
+    except ERREURS_SAISIE as refus:
+        return _page_ecritures(id_releve, 422, valeurs=valeurs, erreur=message_refus(refus))
+    flash("Écritures du relevé enregistrées." + ("" if entete['solde_precedent_centimes'] is not None else
+          " Solde précédent non saisi : la somme des écritures n'est pas vérifiée."), 'success')
+    return redirect(url_for('copro.compte_lot', id_lot=releve['id_lot']))
 
 @bp.route('/<entite>/<int:ident>/supprimer', methods=['POST'])
 def supprimer_objet(entite, ident):

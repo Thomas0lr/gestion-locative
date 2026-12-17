@@ -191,8 +191,8 @@ def _cause_refus_confinement(identifiant):
         return "se termine par un point ou une espace"
     if any(c in '<>"|?*' for c in identifiant):
         return 'contient l\'un des caractères < > " | ? *'
-    reserve = identifiant.split('.')[0].upper()
-    if reserve in {'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'} or re.fullmatch(r'(COM|LPT)[1-9¹²³]', reserve):
+    from helpers import est_nom_reserve_windows
+    if est_nom_reserve_windows(identifiant):
         return "est un nom réservé par Windows"
     return "mène hors du dossier des justificatifs"
 
@@ -220,6 +220,12 @@ def _sauvegarder_justificatifs_flux(id_transaction, request_files):
             flash("Les justificatifs n'ont pas été enregistrés : l'identifiant de ce flux contient des caractères "
                   "non autorisés dans un nom de dossier (séparateur, « .. », « : » ou caractère de contrôle).",
                   'warning')
+        return
+
+    racine_flux = os.path.realpath(UPLOAD_DIR_FLUX)
+    if not dossier.startswith(racine_flux + os.sep):
+        flash("Les justificatifs n'ont pas été enregistrés : l'identifiant de ce flux "
+              + _cause_refus_confinement(id_transaction) + ".", 'warning')
         return
     os.makedirs(dossier, exist_ok=True)
     for f in fichiers:

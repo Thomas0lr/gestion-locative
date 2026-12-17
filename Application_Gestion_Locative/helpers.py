@@ -31,16 +31,21 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+def est_nom_reserve_windows(segment):
+    """Documentation retirée de la version publique."""
+    reserve = str(segment).split('.')[0].rstrip(' ').upper()
+    return (reserve in {'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'}
+            or re.fullmatch(r'(COM|LPT)[0-9¹²³]', reserve) is not None)
+
+
 def _valider_segment_document(segment):
     """Documentation retirée de la version publique."""
     if segment is None:
         raise ValueError('Dossier documentaire non autorisé.')
     segment = str(segment)
-    reserve = segment.split('.')[0].upper()
     if (not segment or segment in {'.', '..'} or segment.endswith((' ', '.'))
             or any(ord(c) < 32 or c in '/\\:<>"|?*' for c in segment)
-            or reserve in {'CON', 'PRN', 'AUX', 'NUL', 'CONIN$', 'CONOUT$'}
-            or re.fullmatch(r'(COM|LPT)[1-9¹²³]', reserve)):
+            or est_nom_reserve_windows(segment)):
         raise ValueError('Dossier documentaire non autorisé.')
     return segment
 
@@ -67,6 +72,12 @@ def chemin_document_confine(chemin, racine=None, autoriser_absolu=False):
         composants = re.split(r'[/\\]', chemin)
         chemin = os.path.join(*(_valider_segment_document(c) for c in composants))
     cible = os.path.realpath(chemin if absolu else os.path.join(racine, chemin))
+
+
+
+
+    if not cible.startswith(racine + os.sep):
+        raise ValueError('Chemin documentaire hors du dossier autorisé.')
     try:
         confine = os.path.commonpath([racine, cible]) == racine and cible != racine
     except ValueError:

@@ -2,6 +2,7 @@
 """Documentation retirée de la version publique."""
 import calendar
 import re
+from collections import Counter
 from datetime import date, datetime, timedelta
 from fractions import Fraction
 
@@ -518,9 +519,14 @@ def _v_releve(conn, v, ident):
     id_document = None if _vide(v.get('id_document')) else str(v['id_document']).strip()
     if id_document:
         _existe_lecture(conn, 'documents', 'id_document', id_document, 'Document')
-    return {'id_lot': id_lot, 'date_arrete': _date(v.get('date_arrete'), "Date d'arrêté du relevé"),
-            'solde_annonce_centimes': _entier(v.get('solde_annonce_centimes'), 'Solde annoncé', borne=BORNE_MONTANT),
-            'id_document': id_document}
+    sortie = {'id_lot': id_lot, 'date_arrete': _date(v.get('date_arrete'), "Date d'arrêté du relevé"),
+              'solde_annonce_centimes': _entier(v.get('solde_annonce_centimes'), 'Solde annoncé', borne=BORNE_MONTANT),
+              'id_document': id_document}
+
+    precedent = _entier(v.get('solde_precedent_centimes'), 'Solde précédent', borne=BORNE_MONTANT, obligatoire=False)
+    if precedent is not None or ident is not None:
+        sortie['solde_precedent_centimes'] = precedent
+    return sortie
 
 _ENTITES = {
     'copropriete': ('copro_coproprietes', 'id_copro',
@@ -544,8 +550,8 @@ _ENTITES = {
     'paiement': ('copro_paiements', 'id_paiement',
                  ('id_lot', 'date_paiement', 'montant_centimes', 'id_releve_bancaire', 'id_document', 'notes'),
                  _v_paiement),
-    'releve': ('copro_releves', 'id_releve', ('id_lot', 'date_arrete', 'solde_annonce_centimes', 'id_document'),
-               _v_releve),
+    'releve': ('copro_releves', 'id_releve',
+               ('id_lot', 'date_arrete', 'solde_annonce_centimes', 'id_document', 'solde_precedent_centimes'), _v_releve),
 }
 
 def _entite(entite):
@@ -574,7 +580,7 @@ def modifier(conn, entite, ident, **valeurs):
     existant = _dict(_ligne(conn, table, pk, ident))
     if existant is None:
         raise CoproInvalide(f"Introuvable : {entite} n°{ident}.")
-    fusion = {c: valeurs[c] if c in valeurs else existant[c] for c in champs}
+    fusion = {c: valeurs[c] if c in valeurs else existant.get(c) for c in champs}
     norm = valider(conn, fusion, ident)
     affectation = ', '.join(f"{c} = ?" for c in norm)
     conn.execute(f"UPDATE {table} SET {affectation} WHERE {pk} = ?", [norm[c] for c in norm] + [ident])
@@ -1636,6 +1642,23 @@ def controler_regularisation(exercice, exercices, cles, tantiemes, lot, appels_l
             'exercice', exercice['id_exercice'], nature=NATURE_DEFINITIF))
     return res
 
+def _date_entree_compte(a, lecture):
+    """Documentation retirée de la version publique."""
+    return (a.get('date_emission') or a['date_exigibilite']) if lecture == 'emission' else a['date_exigibilite']
+
+def soldes_compte(appels, paiements, report, d, lecture='exigibilite'):
+    """Documentation retirée de la version publique."""
+    debut = report['date_arrete'] if report else None
+    base = report['solde_annonce_centimes'] if report and d >= report['date_arrete'] else 0
+    a_prendre = [a for a in appels if _date_entree_compte(a, lecture) <= d
+                 and (debut is None or _date_entree_compte(a, lecture) > debut)]
+    p_prendre = [p for p in paiements if p['date_paiement'] <= d and (debut is None or p['date_paiement'] > debut)]
+    paye = _somme(p['montant_centimes'] for p in p_prendre)
+    recu = base + _somme(a['total_annonce_centimes'] for a in a_prendre) - paye
+    incomplet = any(a['attendu_total_centimes'] is None for a in a_prendre)
+    recalcule = None if incomplet else base + _somme(a['attendu_total_centimes'] for a in a_prendre) - paye
+    return recu, recalcule
+
 def compte_coproprietaire(resultats_appels, paiements, releves, date_ref=None):
     """Documentation retirée de la version publique."""
     appels = sorted(resultats_appels, key=lambda a: (a['date_exigibilite'], a['id_appel']))
@@ -1645,20 +1668,8 @@ def compte_coproprietaire(resultats_appels, paiements, releves, date_ref=None):
     if releves and (not appels or releves[0]['date_arrete'] < appels[0]['date_exigibilite']):
         report = releves[0]
 
-    def date_de(a, lecture):
-        """Documentation retirée de la version publique."""
-        return (a.get('date_emission') or a['date_exigibilite']) if lecture == 'emission' else a['date_exigibilite']
-
     def soldes(d, lecture='exigibilite'):
-        debut = report['date_arrete'] if report else None
-        base = report['solde_annonce_centimes'] if report and d >= report['date_arrete'] else 0
-        a_prendre = [a for a in appels if date_de(a, lecture) <= d and (debut is None or date_de(a, lecture) > debut)]
-        p_prendre = [p for p in paiements if p['date_paiement'] <= d and (debut is None or p['date_paiement'] > debut)]
-        paye = _somme(p['montant_centimes'] for p in p_prendre)
-        recu = base + _somme(a['total_annonce_centimes'] for a in a_prendre) - paye
-        incomplet = any(a['attendu_total_centimes'] is None for a in a_prendre)
-        recalcule = None if incomplet else base + _somme(a['attendu_total_centimes'] for a in a_prendre) - paye
-        return recu, recalcule
+        return soldes_compte(appels, paiements, report, d, lecture)
 
     sorties, alertes = [], []
     for r in releves:
@@ -1875,6 +1886,7 @@ def controler_lot(dossier, date_ref=None):
     for r in regs:
         alertes.extend(r['alertes'])
     alertes.extend(compte['alertes'])
+    alertes.extend(alertes_ecritures_releves(dossier))
     alertes.extend(alertes_controle_annuel(res_appels, par_id))
     for e in exercices:
         if periode_propriete(lot, e) != 'hors':
@@ -2003,7 +2015,8 @@ def lire_dossier_lot(conn, id_lot):
     references.update(x['id_document'] for x in appels + paiements + releves if x.get('id_document'))
     return {'lot': lot, 'copro': copro, 'syndic': syndic, 'cles': cles, 'tantiemes': tantiemes,
             'exercices': exercices, 'travaux': travaux, 'appels': appels, 'paiements': paiements, 'releves': releves,
-            'pieces': pieces, 'documents_existants': _documents_existants(conn, references)}
+            'pieces': pieces, 'documents_existants': _documents_existants(conn, references),
+            'ecritures': lire_ecritures_releves(conn, [r['id_releve'] for r in releves])}
 
 def aujourdhui():
     return date.today().isoformat()
@@ -2067,11 +2080,74 @@ def lister_lots(conn):
         LEFT JOIN syndics s ON s.id_syndic = c.id_syndic
         ORDER BY c.nom, l.numero_lot""")
 
+def _montant_illisible(valeur, accepte_vide=False):
+    """Documentation retirée de la version publique."""
+    if valeur is None:
+        return not accepte_vide
+    return isinstance(valeur, bool) or not isinstance(valeur, int)
+
+def _date_illisible(valeur, accepte_vide=False):
+    """Documentation retirée de la version publique."""
+    if valeur is None:
+        return not accepte_vide
+    if not isinstance(valeur, str):
+        return True
+    try:
+        return date.fromisoformat(valeur).isoformat() != valeur
+    except ValueError:
+        return True
+
+def lignes_illisibles(conn, id_lot):
+    """Documentation retirée de la version publique."""
+    sortie = []
+
+    def noter(objet, ident, jour, champ, id_releve=None, rang=None):
+        sortie.append({'objet': objet, 'id': ident, 'id_releve': id_releve, 'date': jour, 'rang': rang, 'champ': champ})
+
+    for p in _requete(conn, "SELECT id_paiement, date_paiement, montant_centimes FROM copro_paiements WHERE id_lot = ? "
+                            "ORDER BY id_paiement", (id_lot,)):
+        if _date_illisible(p['date_paiement']):
+            noter('paiement', p['id_paiement'], p['date_paiement'], 'date')
+        if _montant_illisible(p['montant_centimes']):
+            noter('paiement', p['id_paiement'], p['date_paiement'], 'montant')
+    for r in _requete(conn, "SELECT id_releve, date_arrete, solde_annonce_centimes, solde_precedent_centimes FROM copro_releves "
+                            "WHERE id_lot = ? ORDER BY id_releve", (id_lot,)):
+        if _date_illisible(r['date_arrete']):
+            noter('releve', r['id_releve'], r['date_arrete'], 'date')
+        if _montant_illisible(r['solde_annonce_centimes']) or _montant_illisible(r['solde_precedent_centimes'], True):
+            noter('releve', r['id_releve'], r['date_arrete'], 'montant')
+        for e in _requete(conn, "SELECT id_ecriture, date_ecriture, debit_centimes, credit_centimes FROM copro_releve_lignes "
+                                "WHERE id_releve = ? ORDER BY id_ecriture", (r['id_releve'],)):
+            if _date_illisible(e['date_ecriture']):
+                noter('ecriture', e['id_ecriture'], r['date_arrete'], 'date', id_releve=r['id_releve'])
+            if _montant_illisible(e['debit_centimes']) or _montant_illisible(e['credit_centimes']):
+                noter('ecriture', e['id_ecriture'], r['date_arrete'], 'montant', id_releve=r['id_releve'])
+    for a in _requete(conn, "SELECT id_appel, rang, date_emission, date_exigibilite, total_annonce_centimes FROM copro_appels "
+                            "WHERE id_lot = ? ORDER BY id_appel", (id_lot,)):
+        if _date_illisible(a['date_exigibilite']) or _date_illisible(a['date_emission'], True):
+            noter('appel', a['id_appel'], a['date_exigibilite'], 'date', rang=a['rang'])
+        if _montant_illisible(a['total_annonce_centimes']):
+            noter('appel', a['id_appel'], a['date_exigibilite'], 'montant', rang=a['rang'])
+
+        for li in _requete(conn, "SELECT id_ligne, montant_centimes FROM copro_appel_lignes WHERE id_appel = ? ORDER BY id_ligne",
+                           (a['id_appel'],)):
+            if _montant_illisible(li['montant_centimes']):
+                noter('appel_ligne', li['id_ligne'], a['date_exigibilite'], 'montant', rang=a['rang'])
+    return sortie
+
 def synthese_tous_les_lots(conn, date_ref=None):
     """Documentation retirée de la version publique."""
     sorties = []
     for lot in lister_lots(conn):
-        res = controler_lot_sql(conn, lot['id_lot'], date_ref)
+        illisibles = lignes_illisibles(conn, lot['id_lot'])
+        if illisibles:
+            sorties.append(dict(lot, illisible=illisibles[0]['champ']))
+            continue
+        try:
+            res = controler_lot_sql(conn, lot['id_lot'], date_ref)
+        except (TypeError, ValueError) as exc:
+            sorties.append(dict(lot, illisible=type(exc).__name__))
+            continue
         sorties.append(dict(lot, **res['synthese']))
     return sorties
 
@@ -2093,6 +2169,572 @@ def proposer_paiements(conn, id_lot, limite=200):
         s = _requete_un(conn, "SELECT nom FROM syndics WHERE id_syndic = ?", (copro['id_syndic'],))
         nom_syndic = s['nom'] if s else None
     return proposer_paiements_depuis(mouvements, utilises, nom_syndic)[:limite]
+
+def debits_rattaches(conn, paiements):
+    """Documentation retirée de la version publique."""
+    sortie = {}
+    for p in paiements:
+        if not p.get('id_releve_bancaire'):
+            continue
+        ligne = _requete_un(conn, "SELECT date_operation, libelle FROM releve_bancaire WHERE id_ligne = ?",
+                            (p['id_releve_bancaire'],))
+        if ligne is not None:
+            sortie[p['id_paiement']] = {'date_operation': ligne['date_operation'] or '', 'libelle': ligne['libelle'] or ''}
+    return sortie
+
+def lignes_compte(res, rattaches=None, exercice=None):
+    """Documentation retirée de la version publique."""
+    compte, dossier = res['compte'], res['dossier']
+    rattaches = rattaches or {}
+    appels = sorted(res['appels'], key=lambda a: (a['date_exigibilite'], a['id_appel']))
+    paiements = sorted(dossier['paiements'], key=lambda p: (p['date_paiement'], p['id_paiement']))
+    report = next((r for r in compte['releves'] if r['est_report_initial']), None)
+    par_appel = {a['id_appel']: a for a in appels}
+    par_paiement = {p['id_paiement']: p for p in paiements}
+    par_releve = {r['id_releve']: r for r in compte['releves']}
+    exercices = {e['id_exercice']: e for e in dossier['exercices']}
+    debut, fin = (exercice['date_debut'], exercice['date_fin']) if exercice else (None, None)
+
+    def soldes_au(d):
+        recu, recalcule = soldes_compte(appels, paiements, report, d)
+        return {'solde_recu_centimes': recu, 'solde_recalcule_centimes': recalcule}
+
+    lignes = []
+    for ev in compte['evenements']:
+        if exercice and not (debut <= ev['date'] <= fin):
+            continue
+        ligne = {'type': ev['type'], 'date': ev['date'], 'id': ev['id'], 'libelle': '', 'appele_centimes': None,
+                 'recalcule_centimes': None, 'ecart_centimes': None, 'base_manquante': False, 'paiement_centimes': None,
+                 'debit': None, 'solde_syndic_centimes': None, 'appel': None, 'statut': None, 'nature_ecart': None,
+                 'report_initial': False}
+        if ev['type'] == 'appel':
+            a = par_appel[ev['id']]
+            exo = exercices.get(a.get('id_exercice'))
+            if a.get('rang') and exo:
+                ligne['libelle'] = f"Appel n° {a['rang']} de l'exercice du {_fr(exo['date_debut'])} au {_fr(exo['date_fin'])}"
+            elif a.get('rang'):
+                ligne['libelle'] = f"Appel n° {a['rang']}"
+            else:
+                ligne['libelle'] = 'Appel hors budget'
+            ligne['appele_centimes'] = a['total_annonce_centimes']
+            ligne['recalcule_centimes'] = a['attendu_total_centimes']
+            ligne['base_manquante'] = a['attendu_total_centimes'] is None
+            if a['attendu_total_centimes'] is not None:
+                ligne['ecart_centimes'] = a['total_annonce_centimes'] - a['attendu_total_centimes']
+            ligne.update(appel=a, statut=a['statut'], nature_ecart=a.get('nature_ecart'))
+        elif ev['type'] == 'paiement':
+            ligne['libelle'] = 'Paiement'
+            ligne['paiement_centimes'] = par_paiement[ev['id']]['montant_centimes']
+            ligne['debit'] = rattaches.get(ev['id'])
+        else:
+            r = par_releve[ev['id']]
+            ligne['report_initial'] = r['est_report_initial']
+            ligne['libelle'] = 'Relevé du syndic (report initial, non vérifié)' if r['est_report_initial'] else 'Relevé du syndic'
+            ligne['solde_syndic_centimes'] = r['solde_annonce_centimes']
+        ligne.update(soldes_au(ev['date']))
+        lignes.append(ligne)
+    ligne_debut = None
+    veille = _jour_precedent(debut) if exercice else None
+    if veille:
+        ligne_debut = dict({'type': 'debut', 'date': veille, 'libelle': 'Solde au début de la période'}, **soldes_au(veille))
+    return {'debut': ligne_debut, 'lignes': lignes, 'periode': (debut, fin) if exercice else None}
+
+def conclusion_compte(compte, appels, debits=(), periode=None, pointages=None, reserve=False, debits_autres_lots=None):
+    """Documentation retirée de la version publique."""
+    from itertools import combinations
+    debut_p, fin_p = periode if periode else (None, None)
+
+    def dans(d):
+        return (debut_p is None or d >= debut_p) and (fin_p is None or d <= fin_p)
+
+    sortie = {'date_arrete': None, 'conforme': False, 'incomplet': False, 'ecart_centimes': None,
+              'parts': {'appels': 0, 'banque': 0, 'inexplique': 0}, 'debits_banque': [], 'lignes_parts': [],
+              'phrase_releve': '', 'phrase_paiements': '', 'a_jour': False,
+              'phrase_ecritures': '', 'phrase_verification': '', 'details_inexplique': [], 'titre_details_inexplique': ''}
+    verifies = [r for r in compte['releves'] if not r['est_report_initial'] and dans(r['date_arrete'])]
+    if not verifies:
+        sortie['phrase_releve'] = ('Aucun relevé du syndic pour cette période : rien à comparer.' if periode
+                                   else 'Aucun relevé du syndic saisi : rien à comparer.')
+    else:
+        r = verifies[-1]
+        d = r['date_arrete']
+        sortie['date_arrete'] = d
+        pointage = (pointages or {}).get(r['id_releve'])
+        report = next((x for x in compte['releves'] if x['est_report_initial']), None)
+        debut_compte = report['date_arrete'] if report else None
+        sans_base = [a for a in appels if a['attendu_total_centimes'] is None and a['date_exigibilite'] <= d
+                     and (debut_compte is None or a['date_exigibilite'] > debut_compte)]
+        if r['solde_recalcule_centimes'] is None:
+            sortie['incomplet'] = True
+            noms = ', '.join((f"appel n° {a['rang']}" if a.get('rang') else 'appel hors budget') + f" du {_fr(a['date_exigibilite'])}"
+                             for a in sans_base)
+            sortie['phrase_releve'] = (f"Contrôle incomplet : {len(sans_base)} appel(s) sans base de calcul ({noms}). "
+                                       f"Le relevé du syndic du {_fr(d)} ne peut pas être comparé au calcul.")
+        else:
+            ecart = r['solde_annonce_centimes'] - r['solde_recalcule_centimes']
+            a_part = r['solde_recu_centimes'] - r['solde_recalcule_centimes']
+            reste = r['ecart_releve_centimes']
+            b_part, choisis, par_date_illisible = 0, [], False
+            if reste < 0:
+                candidats = [x for x in debits_pointables(compte, debits) if x['montant_centimes'] > 0 and x.get('date_operation')
+                             and x['date_operation'] <= d]
+                trouves = [c for taille in (1, 2, 3) for c in combinations(candidats, taille)
+                           if sum(x['montant_centimes'] for x in c) == -reste]
+                if len(trouves) == 1:
+                    b_part, choisis = reste, list(trouves[0])
+
+                illisibles = [x for x in debits_a_date_illisible(debits) if (x.get('montant_centimes') or 0) > 0]
+                pool = [(x, False) for x in candidats] + [(x, True) for x in illisibles]
+                if any(any(illisible for _x, illisible in c) and sum(x['montant_centimes'] for x, _i in c) == -reste
+                       for taille in (1, 2, 3) for c in combinations(pool, taille)):
+                    b_part, choisis, par_date_illisible = reste, [], True
+            c_part = reste - b_part
+
+            revendiques = [debits_autres_lots[x['id_ligne']] for x in choisis
+                           if x.get('id_ligne') in (debits_autres_lots or {})] if b_part else []
+            a_verifier = bool(b_part) and (bool(reserve) or bool(revendiques) or par_date_illisible)
+            parts = {'appels': a_part, 'banque': b_part, 'inexplique': c_part}
+            if a_verifier:
+                parts.update(banque=0, banque_a_verifier=b_part)
+            sortie.update(ecart_centimes=ecart, debits_banque=choisis, parts=parts)
+
+            def signe(v):
+                return ('+' if v > 0 else '') + _eur(v)
+            if ecart == 0:
+                sortie['conforme'] = True
+                posterieurs = any(ev['type'] in ('appel', 'paiement') and ev['date'] > d and (fin_p is None or ev['date'] <= fin_p)
+                                  for ev in compte['evenements'])
+
+                precision = ' (solde seul : aucune écriture saisie)' if pointage is None else ''
+                sortie['phrase_releve'] = (
+                    f"Relevé du {_fr(d)[:5]} conforme à sa date{precision} ; mouvements postérieurs non encore relevés."
+                    if posterieurs else f"Le relevé du syndic du {_fr(d)} est conforme{precision}.")
+            else:
+                sortie['phrase_releve'] = f"Écart de {_eur(ecart)} au relevé du {_fr(d)}, dont :"
+                if a_part:
+                    sortie['lignes_parts'].append(('appels', f"appels différents du calcul : {signe(a_part)}"))
+                if b_part:
+                    detail = ' ; '.join(f"débit du {_fr(x['date_operation'])}, {x['libelle']}" for x in choisis)
+                    if par_date_illisible:
+                        sortie['lignes_parts'].append((
+                            'banque_a_verifier', f"paiement peut-être payé en banque, à vérifier : {signe(b_part)} "
+                                                 f"(un débit bancaire à date illisible peut l'expliquer) : voir la note sous la conclusion"))
+                    elif a_verifier:
+                        motif = (' ; '.join(f"ce débit est aussi rapproché d'une écriture du lot n° {numero}" for numero in revendiques)
+                                 if revendiques else 'voir la note sous la conclusion')
+                        sortie['lignes_parts'].append((
+                            'banque_a_verifier', f"paiement peut-être payé en banque, à vérifier : {signe(b_part)} ({detail}) : {motif}"))
+                    else:
+                        sortie['lignes_parts'].append(('banque', f"paiement payé en banque mais non saisi : {signe(b_part)} ({detail})"))
+                if c_part:
+                    sortie['lignes_parts'].append((
+                        'inexplique', f"reste à faire justifier par le syndic (paiement non imputé ou appel non vu ?) : {signe(c_part)}"))
+        if pointage is not None:
+            sortie['phrase_ecritures'] = phrase_pointage(pointage)
+            if not pointage['somme_verifiee']:
+                sortie['phrase_verification'] = 'Écritures non vérifiées : solde précédent non saisi.'
+            elif not pointage['somme_coherente']:
+                sortie['phrase_verification'] = 'La somme des écritures diffère du solde imprimé : à vérifier.'
+            if sortie['parts']['inexplique']:
+                sortie['details_inexplique'] = details_a_justifier(pointage)
+                sortie['titre_details_inexplique'] = TITRE_DETAILS_A_JUSTIFIER if sortie['details_inexplique'] else ''
+            if sortie['conforme'] and not pointage['somme_coherente']:
+                sortie['conforme'] = False
+                motif = ("écritures non vérifiées : solde précédent non saisi" if not pointage['somme_verifiee']
+                         else "la somme des écritures diffère du solde imprimé")
+                sortie['phrase_releve'] = f"Relevé du syndic du {_fr(d)} : solde identique au calcul ; {motif}."
+    solde = compte['solde_recalcule_centimes']
+    jour = _fr(compte['date_solde']) if compte.get('date_solde') else 'ce jour'
+    if compte['incomplet'] or solde is None:
+        sortie['phrase_paiements'] = ("Contrôle incomplet : le solde de vos paiements n'est pas calculable tant qu'un appel "
+                                      "est sans base de calcul.")
+    elif solde <= 0:
+        sortie['a_jour'] = True
+        sortie['phrase_paiements'] = (f"Vous êtes à jour de vos paiements au {jour}"
+                                      + (f" (avance de {_eur(-solde)})." if solde < 0 else "."))
+    else:
+        sortie['phrase_paiements'] = f"Reste dû : {_eur(solde)} au {jour}."
+    return sortie
+
+MIGRATION_ID_RELEVE_LIGNES = '20261210_copro_releve_lignes'
+FENETRE_POINTAGE_JOURS = 31
+MAX_ECRITURES = 200
+ETAT_POINTEE, ETAT_ECART, ETAT_A_JUSTIFIER = 'pointee', 'ecart', 'a_justifier'
+ETAT_A_VERIFIER = 'a_verifier'
+LIBELLES_ETAT = {ETAT_POINTEE: 'Pointée', ETAT_ECART: 'Écart', ETAT_A_JUSTIFIER: 'À justifier', ETAT_A_VERIFIER: 'À vérifier'}
+CAUSE_PAYE_EN_BANQUE = 'payé en banque, non saisi comme paiement dans le logiciel'
+CAUSE_PAYE_EN_BANQUE_A_VERIFIER = 'payé en banque, à vérifier : voir la note sous la conclusion'
+CAUSE_AUCUN_PAIEMENT = 'aucun paiement saisi ne correspond'
+
+_DDL_RELEVE_LIGNES = (
+    f"""CREATE TABLE IF NOT EXISTS copro_releve_lignes (
+        id_ecriture      INTEGER PRIMARY KEY AUTOINCREMENT,
+        id_releve        INTEGER NOT NULL REFERENCES copro_releves(id_releve) ON DELETE CASCADE,
+        date_ecriture    TEXT NOT NULL {_chk_date('date_ecriture')},
+        libelle          TEXT NOT NULL DEFAULT '',
+        debit_centimes   INTEGER NOT NULL DEFAULT 0 CHECK (debit_centimes >= 0),
+        credit_centimes  INTEGER NOT NULL DEFAULT 0 CHECK (credit_centimes >= 0),
+        CHECK ((debit_centimes > 0) + (credit_centimes > 0) = 1)
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_copro_releve_lignes_releve ON copro_releve_lignes(id_releve)",
+)
+
+def migrer_copro_releve_lignes(conn):
+    """Documentation retirée de la version publique."""
+    for instruction in _DDL_RELEVE_LIGNES:
+        conn.execute(instruction)
+    colonnes = {r[1] for r in conn.execute("PRAGMA table_info(copro_releves)").fetchall()}
+    if 'solde_precedent_centimes' not in colonnes:
+        conn.execute("ALTER TABLE copro_releves ADD COLUMN solde_precedent_centimes INTEGER")
+
+class SommeEcrituresDifferente(CoproInvalide):
+    """Documentation retirée de la version publique."""
+
+    def __init__(self, precedent, debits, credits, calcule, imprime):
+        self.calcule_centimes, self.imprime_centimes = calcule, imprime
+        super().__init__(f"Le solde précédent ({_eur(precedent)}) plus les écritures ({_eur(debits)} au débit, {_eur(credits)} "
+                         f"au crédit) donne {_eur(calcule)}, et non le solde imprimé {_eur(imprime)}. "
+                         "Vérifiez la saisie, ou cochez la case.")
+
+def _valider_ecriture(e):
+    """Documentation retirée de la version publique."""
+    nom = e.get('_nom') or 'Écriture'
+    try:
+        debit = _entier(e.get('debit_centimes'), 'Débit', borne=BORNE_MONTANT, obligatoire=False) or 0
+        credit = _entier(e.get('credit_centimes'), 'Crédit', borne=BORNE_MONTANT, obligatoire=False) or 0
+        libelle = _texte(e.get('libelle'), 'Libellé')
+        if debit < 0 or credit < 0:
+            raise CoproInvalide("un montant négatif n'est pas admis (une écriture est un débit OU un crédit).")
+        if _vide(e.get('date_ecriture')):
+            raise CoproInvalide("un montant ou un libellé sans date." if (debit or credit or libelle) else "ligne sans date.")
+        date_e = _date(e.get('date_ecriture'), 'Date')
+        if debit and credit:
+            raise CoproInvalide("elle porte à la fois un débit et un crédit : une écriture n'a qu'un sens.")
+        if not debit and not credit:
+            raise CoproInvalide("une date sans montant.")
+    except CoproInvalide as refus:
+        raise CoproInvalide(f"{nom} : {refus}") from None
+    return date_e, libelle, debit, credit
+
+def remplacer_ecritures_releve(conn, id_releve, valeurs_releve, ecritures, somme_confirmee=False):
+    """Documentation retirée de la version publique."""
+    try:
+        if _ligne(conn, 'copro_releves', 'id_releve', id_releve) is None:
+            raise CoproInvalide(f"Introuvable : relevé n°{id_releve}.")
+        if len(ecritures) > MAX_ECRITURES:
+            raise CoproInvalide(f"Au plus {MAX_ECRITURES} écritures par relevé ({len(ecritures)} saisies).")
+        modifier(conn, 'releve', id_releve, **valeurs_releve)
+        conn.execute("DELETE FROM copro_releve_lignes WHERE id_releve = ?", (id_releve,))
+        for e in ecritures:
+            date_e, libelle, debit, credit = _valider_ecriture(e)
+            conn.execute("INSERT INTO copro_releve_lignes (id_releve, date_ecriture, libelle, debit_centimes, credit_centimes) "
+                         "VALUES (?, ?, ?, ?, ?)", (id_releve, date_e, libelle, debit, credit))
+        _verifier_somme_releve(conn, id_releve, somme_confirmee)
+    except Exception:
+        conn.rollback()
+        raise
+    return id_releve
+
+def _verifier_somme_releve(conn, id_releve, somme_confirmee=False):
+    """Documentation retirée de la version publique."""
+    releve = _dict(_ligne(conn, 'copro_releves', 'id_releve', id_releve))
+    precedent = releve.get('solde_precedent_centimes')
+    if precedent is None:
+        return
+    total_debit, total_credit = conn.execute("SELECT COALESCE(SUM(debit_centimes), 0), COALESCE(SUM(credit_centimes), 0) "
+                                             "FROM copro_releve_lignes WHERE id_releve = ?", (id_releve,)).fetchone()
+    calcule, imprime = precedent + total_debit - total_credit, releve['solde_annonce_centimes']
+    if calcule != imprime and somme_confirmee != (calcule, imprime):
+        raise SommeEcrituresDifferente(precedent, total_debit, total_credit, calcule, imprime)
+
+def modifier_releve(conn, id_releve, valeurs, somme_confirmee=False):
+    """Documentation retirée de la version publique."""
+    try:
+        avant = _dict(_ligne(conn, 'copro_releves', 'id_releve', id_releve))
+        modifier(conn, 'releve', id_releve, **valeurs)
+        if avant is None or avant['solde_annonce_centimes'] != _ligne(conn, 'copro_releves', 'id_releve', id_releve)['solde_annonce_centimes']:
+            _verifier_somme_releve(conn, id_releve, somme_confirmee)
+    except Exception:
+        conn.rollback()
+        raise
+    return id_releve
+
+def lire_ecritures_releves(conn, ids_releves):
+    """Documentation retirée de la version publique."""
+    ids = list(ids_releves)
+    if not ids or _requete_un(conn, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'copro_releve_lignes'") is None:
+        return {}
+    sortie = {}
+    for r in _requete(conn, f"SELECT * FROM copro_releve_lignes WHERE id_releve IN ({_in(ids)}) ORDER BY id_ecriture", ids):
+        sortie.setdefault(r['id_releve'], []).append(r)
+    return sortie
+
+def _totaux_ecritures(liste):
+    return sum(e['debit_centimes'] for e in liste), sum(e['credit_centimes'] for e in liste)
+
+def alertes_ecritures_releves(dossier):
+    """Documentation retirée de la version publique."""
+    alertes, ecritures = [], dossier.get('ecritures') or {}
+    for r in dossier.get('releves', []):
+        liste, precedent = ecritures.get(r['id_releve']) or [], r.get('solde_precedent_centimes')
+        if precedent is None:
+            continue
+        debits, credits = _totaux_ecritures(liste)
+        calcule = precedent + debits - credits
+        if calcule != r['solde_annonce_centimes']:
+            alertes.append(_alerte(
+                'releve_ecritures_incoherentes',
+                f"Relevé arrêté au {_fr(r['date_arrete'])} : le solde précédent ({_eur(precedent)}) plus les écritures "
+                f"({_eur(debits)} au débit, {_eur(credits)} au crédit) donne {_eur(calcule)}, et non le solde imprimé "
+                f"{_eur(r['solde_annonce_centimes'])} : à vérifier.", 'releve', r['id_releve']))
+    return alertes
+
+def _distance(date_e, dates):
+    """Documentation retirée de la version publique."""
+    jours = [j for j in ((lambda a, b: None if a is None or b is None else abs((a - b).days))(_vers_date(date_e), _vers_date(d))
+                         for d in dates) if j is not None]
+    return min(jours) if jours else None
+
+def _dates_appel(a):
+    return [d for d in (a.get('date_emission'), a['date_exigibilite']) if d]
+
+def _nom_appel(a):
+    return f"Appel n° {a['rang']}" if a.get('rang') else f"Appel hors budget du {_fr(a['date_exigibilite'])}"
+
+def _choisir(candidats):
+    """Documentation retirée de la version publique."""
+    if not candidats:
+        return None, []
+    minimum = min(d for d, _o in candidats)
+    proches = [o for d, o in candidats if d == minimum]
+    return (proches[0], []) if len(proches) == 1 else (None, proches)
+
+def pointer_releve(ecritures, appels, paiements, debits_banque, debut, fin, fenetre=FENETRE_POINTAGE_JOURS, deja_pris=(),
+                   deja_pris_appels=(), deja_pris_debits=()):
+    """Documentation retirée de la version publique."""
+    ecr = sorted(ecritures, key=lambda e: (e['date_ecriture'], e['id_ecriture']))
+    if debut is None and ecr:
+        debut = ecr[0]['date_ecriture']
+
+    def dans(d):
+        return bool(d) and (debut is None or d >= debut) and d <= fin
+
+    appels = sorted(appels, key=lambda a: (a['date_exigibilite'], a['id_appel']))
+    paiements = sorted(paiements, key=lambda p: (p['date_paiement'], p['id_paiement']))
+    appels_p = [a for a in appels if any(dans(d) for d in _dates_appel(a))]
+    paiements_p = [p for p in paiements if dans(p['date_paiement'])]
+
+    borne = _vers_date(debut) - timedelta(days=fenetre) if debut is not None else None
+    avant = [p for p in paiements if borne is not None and borne.isoformat() <= p['date_paiement'] < debut]
+
+    pris_a, pris_p, pris_b, etat = set(deja_pris_appels), set(deja_pris), set(deja_pris_debits), {}
+
+    def fixer(e, code, cause):
+        etat[e['id_ecriture']] = (code, cause)
+
+    def candidats(e, objets, pris, cle, montant, dates, tout_montant=False):
+        sortie = []
+        for o in objets:
+            if o[cle] in pris or (not tout_montant and montant(o) != (e['debit_centimes'] or e['credit_centimes'])):
+                continue
+            d = _distance(e['date_ecriture'], dates(o))
+            if d is not None and d <= fenetre:
+                sortie.append((d, o))
+        return sortie
+
+    def p_dates(p):
+        return [p['date_paiement']]
+
+    def b_dates(b):
+        return [b['date_operation']]
+
+    par_jour = {}
+    for e in ecr:
+        if e['debit_centimes'] > 0:
+            par_jour.setdefault(e['date_ecriture'], []).append(e)
+    for jour, du_releve in sorted(par_jour.items()):
+        du_jour = [a for a in appels_p if a['id_appel'] not in pris_a and (a.get('date_emission') or a['date_exigibilite']) == jour]
+        if (du_jour and (len(du_releve) > 1 or len(du_jour) > 1)
+                and sum(e['debit_centimes'] for e in du_releve) == sum(a['total_annonce_centimes'] for a in du_jour)):
+            for e in du_releve:
+                fixer(e, ETAT_POINTEE, f"pointés par le total du {_fr(jour)[:5]}")
+            pris_a.update(a['id_appel'] for a in du_jour)
+
+    for e in ecr:
+        if e['id_ecriture'] in etat:
+            continue
+        if e['debit_centimes'] > 0:
+            choisi, egaux = _choisir(candidats(e, appels_p, pris_a, 'id_appel', lambda a: a['total_annonce_centimes'], _dates_appel))
+            if choisi is not None:
+                pris_a.add(choisi['id_appel'])
+                fixer(e, ETAT_POINTEE, _nom_appel(choisi))
+            elif egaux:
+                fixer(e, ETAT_A_JUSTIFIER, "plusieurs appels possibles : " + ', '.join(_nom_appel(a) for a in egaux))
+        else:
+            choisi, egaux = _choisir(candidats(e, paiements_p + avant, pris_p, 'id_paiement', lambda p: p['montant_centimes'],
+                                               p_dates))
+            if choisi is not None:
+                pris_p.add(choisi['id_paiement'])
+                fixer(e, ETAT_POINTEE, f"Paiement du {_fr(choisi['date_paiement'])}")
+            elif egaux:
+                fixer(e, ETAT_A_JUSTIFIER, "plusieurs paiements possibles : "
+                      + ', '.join(f"Paiement du {_fr(p['date_paiement'])}" for p in egaux))
+
+    for e in ecr:
+        if e['id_ecriture'] in etat:
+            continue
+        if e['debit_centimes'] > 0:
+            dans_fenetre = [o for _d, o in candidats(e, appels_p, pris_a, 'id_appel', None, _dates_appel, tout_montant=True)]
+            if len(dans_fenetre) == 1:
+                a = dans_fenetre[0]
+                pris_a.add(a['id_appel'])
+                fixer(e, ETAT_ECART, f"{_nom_appel(a)} : {_eur(e['debit_centimes'])} au relevé contre "
+                                     f"{_eur(a['total_annonce_centimes'])} sur l'avis")
+            elif dans_fenetre:
+                fixer(e, ETAT_A_JUSTIFIER, "plusieurs appels possibles : " + ', '.join(_nom_appel(a) for a in dans_fenetre))
+            else:
+                fixer(e, ETAT_A_JUSTIFIER, 'aucun appel saisi ne correspond')
+        else:
+            choisi, egaux = _choisir(candidats(e, debits_banque, pris_b, 'id_ligne', lambda b: b['montant_centimes'], b_dates))
+            if choisi is not None:
+                pris_b.add(choisi['id_ligne'])
+                fixer(e, ETAT_ECART, CAUSE_PAYE_EN_BANQUE)
+            elif egaux:
+                fixer(e, ETAT_A_JUSTIFIER, "plusieurs débits bancaires possibles : "
+                      + ', '.join(f"débit du {_fr(b['date_operation'])}" for b in egaux))
+            else:
+                fixer(e, ETAT_A_JUSTIFIER, CAUSE_AUCUN_PAIEMENT)
+    lignes = [{'id_ecriture': e['id_ecriture'], 'date_ecriture': e['date_ecriture'], 'libelle': e.get('libelle') or '',
+               'debit_centimes': e['debit_centimes'], 'credit_centimes': e['credit_centimes'],
+               'etat': etat[e['id_ecriture']][0], 'cause': etat[e['id_ecriture']][1]} for e in ecr]
+    return {'debut': debut, 'fin': fin, 'ecritures': lignes,
+            'paiements_absents': [p for p in paiements_p if p['id_paiement'] not in pris_p],
+            'appels_absents': [a for a in appels if dans(a['date_exigibilite']) and a['id_appel'] not in pris_a],
+            'paiements_hors_periode': [p for p in avant if p['id_paiement'] not in pris_p],
+            'paiements_pris': sorted(pris_p), 'appels_pris': sorted(pris_a), 'debits_pris': sorted(pris_b),
+            'nb_pointees': sum(1 for l in lignes if l['etat'] == ETAT_POINTEE),
+            'nb_ecarts': sum(1 for l in lignes if l['etat'] == ETAT_ECART),
+            'nb_a_justifier': sum(1 for l in lignes if l['etat'] == ETAT_A_JUSTIFIER)}
+
+def pointages_lots(lots):
+    """Documentation retirée de la version publique."""
+    etats = []
+    for dossier, debits in lots:
+        releves = sorted(dossier['releves'], key=lambda r: (r['date_arrete'], r['id_releve']))
+        etats.append({'dossier': dossier, 'debits': debits, 'releves': releves, 'paiements': set(), 'appels': set(), 'sortie': {}})
+    pris_debits = set()
+    ordre = sorted((r['date_arrete'], r['id_releve'], k, i) for k, e in enumerate(etats) for i, r in enumerate(e['releves']))
+    for _date, _ident, k, i in ordre:
+        e = etats[k]
+        dossier, releves = e['dossier'], e['releves']
+        r = releves[i]
+        liste = (dossier.get('ecritures') or {}).get(r['id_releve']) or []
+        precedent = r.get('solde_precedent_centimes')
+        if not liste and precedent is None:
+            continue
+        debut = _jour_suivant(releves[i - 1]['date_arrete']) if i else None
+        if liste:
+            p = pointer_releve(liste, dossier['appels'], dossier['paiements'], e['debits'], debut, r['date_arrete'],
+                               deja_pris=e['paiements'], deja_pris_appels=e['appels'], deja_pris_debits=pris_debits)
+            e['paiements'].update(p['paiements_pris'])
+            e['appels'].update(p['appels_pris'])
+            pris_debits.update(p['debits_pris'])
+        else:
+            p = {'debut': debut, 'fin': r['date_arrete'], 'ecritures': [], 'paiements_absents': [], 'appels_absents': [],
+                 'paiements_hors_periode': [], 'paiements_pris': [], 'appels_pris': [], 'debits_pris': [], 'nb_pointees': 0,
+                 'nb_ecarts': 0, 'nb_a_justifier': 0, 'sans_ecriture': True}
+        debits, credits = _totaux_ecritures(liste)
+        p.update(id_releve=r['id_releve'], solde_precedent_centimes=precedent, total_debits_centimes=debits,
+                 total_credits_centimes=credits, somme_verifiee=precedent is not None,
+                 somme_coherente=precedent is not None and precedent + debits - credits == r['solde_annonce_centimes'])
+        e['sortie'][r['id_releve']] = p
+    return [e['sortie'] for e in etats]
+
+def debits_pointables(compte, debits):
+    """Documentation retirée de la version publique."""
+    report = next((r['date_arrete'] for r in compte['releves'] if r['est_report_initial']), None)
+    return [x for x in debits if date_valide(x.get('date_operation')) and (report is None or x['date_operation'] > report)]
+
+def debits_a_date_illisible(debits):
+    """Documentation retirée de la version publique."""
+    return sorted((x for x in debits if not date_valide(x.get('date_operation'))), key=lambda x: str(x.get('id_ligne', '')))
+
+def lots_de_la_societe(conn, id_lot):
+    """Documentation retirée de la version publique."""
+    lot = _ligne(conn, 'copro_lots', 'id_lot', id_lot)
+    societe = _societe_du_lot(conn, lot) if lot is not None else ''
+    if not societe:
+        return [id_lot]
+    return [r['id_lot'] for r in _requete(conn, """
+        SELECT l.id_lot FROM copro_lots l JOIN copro_coproprietes c ON c.id_copro = l.id_copro
+        LEFT JOIN biens b ON b.id_bien = l.id_bien
+        WHERE COALESCE(NULLIF(c.id_societe, ''), NULLIF(b.id_societe, ''), '') = ? ORDER BY l.id_lot""", (societe,))]
+
+def marquer_a_verifier(pointages):
+    """Documentation retirée de la version publique."""
+    sortie = {}
+    for id_releve, p in pointages.items():
+        avant = p.get('ecritures') or []
+        apres = [dict(e, etat=ETAT_A_VERIFIER, cause=CAUSE_PAYE_EN_BANQUE_A_VERIFIER)
+                 if e['etat'] == ETAT_ECART and e['cause'] == CAUSE_PAYE_EN_BANQUE else dict(e) for e in avant]
+        marquees = sum(1 for a, b in zip(avant, apres) if a['etat'] != b['etat'])
+        copie = dict(p, nb_ecarts=p.get('nb_ecarts', 0) - marquees, nb_a_verifier=p.get('nb_a_verifier', 0) + marquees)
+        if 'ecritures' in p:
+            copie['ecritures'] = apres
+        sortie[id_releve] = copie
+    return sortie
+
+def marquer_debits_illisibles(pointages, debits_illisibles):
+    """Documentation retirée de la version publique."""
+    montants = Counter(x['montant_centimes'] for x in debits_illisibles)
+    sortie = {}
+    for id_releve, p in pointages.items():
+        avant = p.get('ecritures') or []
+        apres = [dict(e, etat=ETAT_A_VERIFIER, cause=CAUSE_PAYE_EN_BANQUE_A_VERIFIER)
+                 if e['etat'] == ETAT_A_JUSTIFIER and e['cause'] == CAUSE_AUCUN_PAIEMENT
+                 and e['credit_centimes'] > 0 and e['credit_centimes'] in montants else dict(e) for e in avant]
+        marquees = sum(1 for a, b in zip(avant, apres) if a['etat'] != b['etat'])
+        copie = dict(p, nb_a_justifier=p.get('nb_a_justifier', 0) - marquees, nb_a_verifier=p.get('nb_a_verifier', 0) + marquees)
+        par_montant = Counter(b['credit_centimes'] for a, b in zip(avant, apres) if a['etat'] != b['etat'])
+        au_moins = sum(max(0, k - montants[m]) for m, k in par_montant.items())
+        if au_moins:
+            copie['nb_a_justifier_au_moins'] = au_moins
+        if 'ecritures' in p:
+            copie['ecritures'] = apres
+        sortie[id_releve] = copie
+    return sortie
+
+def phrase_pointage(p):
+    """Documentation retirée de la version publique."""
+    if p.get('sans_ecriture'):
+        return 'Aucune écriture saisie : seule la somme est vérifiée.'
+    n, m, e, k = p['nb_a_justifier'], len(p['paiements_absents']), p['nb_ecarts'], len(p['appels_absents'])
+    v = p.get('nb_a_verifier', 0)
+    if not (n or m or e or k or v):
+        return 'Toutes les écritures du relevé sont pointées.'
+    au = p.get('nb_a_justifier_au_moins', 0)
+    tete = f"au moins {n + au} écriture(s) à justifier ({au} parmi les {v} à vérifier)" if au else f"{n} écriture(s) à justifier"
+    phrase = f"{tete}, {m} paiement(s) absent(s) du relevé"
+    if e:
+        phrase += f", {e} écriture(s) en écart"
+    if v:
+        phrase += f", {v} écriture(s) à vérifier"
+    if k:
+        phrase += f", {k} appel(s) absent(s) du relevé"
+    return phrase + '.'
+
+TITRE_DETAILS_A_JUSTIFIER = 'Éléments à faire justifier (sans effet sur le montant) :'
+
+def details_a_justifier(p):
+    """Documentation retirée de la version publique."""
+    sortie = []
+    for l in p['ecritures']:
+        if l['etat'] == ETAT_A_JUSTIFIER:
+            nom = f"{l['libelle']}, " if l['libelle'] else ''
+            sortie.append(f"écriture du {_fr(l['date_ecriture'])} à justifier ({nom}{_eur(l['debit_centimes'] or l['credit_centimes'])})")
+    for x in p['paiements_absents']:
+        sortie.append(f"paiement du {_fr(x['date_paiement'])} absent du relevé ({_eur(x['montant_centimes'])})")
+    return sortie
 
 def documents_proposables(conn, id_copro, limite=300):
     """Documentation retirée de la version publique."""

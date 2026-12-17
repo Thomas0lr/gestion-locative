@@ -3959,7 +3959,7 @@ from db.depenses_travaux import migrer_depenses_lien_travaux
 from db.factures_reparties import migrer_factures_reparties
 from db.constats_charges import migrer_constats_charges
 from db.biens_prets_gratuits import migrer_biens_prets_gratuits
-from db.copro_controle import migrer_copro_controle
+from db.copro_controle import migrer_copro_controle, migrer_copro_releve_lignes, MIGRATION_ID_RELEVE_LIGNES
 from db.registre_cpt import migrer_registre_cpt, migrer_plan_cabinet, migrer_cpt1_plan_anc, MIGRATION_ID_CPT1
 from db.point_de_reprise import migrer_point_de_reprise, ID_MIGRATION as ID_MIGRATION_POINT_DE_REPRISE
 from db.migration_tva_loyers import migrer_tva_loyers, ID_MIGRATION as ID_MIGRATION_TVA_LOYERS
@@ -4123,6 +4123,11 @@ MIGRATIONS_VERSIONNEES = [
 
 
     (ID_MIGRATION_FONC1B_BIENS_BAUX, migrer_biens_baux, False),
+
+
+
+
+    (MIGRATION_ID_RELEVE_LIGNES,           migrer_copro_releve_lignes,  False),
 ]
 
 

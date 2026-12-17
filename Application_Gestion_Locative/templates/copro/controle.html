@@ -12,6 +12,7 @@
 
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3 sy-barre" data-testid="barre-exercice">
   <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('copro.base_calcul', id_copro=copro.id_copro) }}">Base de calcul</a>
+  <a class="btn btn-sm btn-outline-secondary" data-testid="suivi-compte" href="{{ url_for('copro.compte_lot', id_lot=lot.id_lot, exercice=id_exercice) if id_exercice else url_for('copro.compte_lot', id_lot=lot.id_lot) }}">Suivi du compte</a>
   {% if syndic %}<span class="text-muted small">Syndic : {{ syndic.nom }}</span>{% endif %}
   <span class="ms-auto small text-muted">Exercice :</span>
   {% for e in exercices %}
@@ -153,7 +154,7 @@
         <td>{{ {'appel': 'Appel exigible', 'paiement': 'Paiement', 'releve': 'Relevé du syndic'}[ev.type] }}{% if ev.statut %} {{ pastille(ev.statut, ev.nature_ecart) }}{% endif %}</td>
         <td class="text-end sy-montant">{% if ev.type == 'releve' %}<span class="text-muted">—</span>{% else %}{{ ev.montant_centimes|montant_fr }}{% endif %}</td>
         <td class="text-end sy-montant">{% if ev.type == 'releve' %}{{ ev.montant_centimes|montant_fr }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
-        <td class="text-end">{% if ev.type == 'paiement' %}{{ supprimer('paiement', ev.id, 'Supprimer ce paiement ?', retour) }}{% elif ev.type == 'releve' %}{{ supprimer('releve', ev.id, 'Supprimer ce relevé ?', retour) }}{% endif %}</td></tr>
+        <td class="text-end">{% if ev.type == 'paiement' %}{{ supprimer('paiement', ev.id, 'Supprimer ce paiement ?', retour) }}{% elif ev.type == 'releve' %}<a class="btn btn-sm btn-outline-secondary py-0 me-1" data-testid="saisir-ecritures-{{ ev.id }}" href="{{ url_for('copro.releve_ecritures', id_releve=ev.id) }}">Saisir les écritures</a>{{ supprimer('releve', ev.id, 'Supprimer ce relevé ?', retour) }}{% endif %}</td></tr>
       {% else %}<tr><td colspan="5" class="text-muted">Aucun mouvement saisi.</td></tr>{% endfor %}
     </tbody></table>
     {% for r in compte.releves if r.ecart_releve_centimes %}

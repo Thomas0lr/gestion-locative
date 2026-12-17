@@ -53,7 +53,7 @@ const elements = {};
 const document = {
   baseURI: 'http://localhost/',
   getElementById(id) { if (!elements[id]) elements[id] = creerElement(id); return elements[id]; },
-  querySelector() { return creerElement(''); },
+  querySelector(selecteur) { const element = creerElement(''); if (process.env.JETON_CSRF_FICTIF !== undefined && String(selecteur).includes('csrf_token')) { element.value = process.env.JETON_CSRF_FICTIF; } return element; },
   querySelectorAll() { return []; },
   createElement(balise) { return creerElement(balise); },
   addEventListener() {},

@@ -375,7 +375,7 @@ function proposerAuto() {
           <form method="post"
                 action="{{ url_for('locatif.regularisation_rapprochement_creer', id_reg=reg.id_reg) }}" data-carte-formulaire="regularisation_rapprochement-7-{{ loc.id_locataire if loc is defined and loc else request.path }}-{{ loop.index if loop is defined else 0 }}" data-carte-etat-saisie="{{ carte_etat_saisie|default('propre') }}" class="ux-formulaire">
 {% include '_navigation_champs.html' %}
-            <input type="hidden" name="csrf_token" value="${getCsrf()}">
+            <input type="hidden" name="csrf_token" value="${echapperHtmlRegul(getCsrf())}">
             <input type="hidden" name="type_flux" value="${echapperHtmlRegul(c.type_flux)}">
             <input type="hidden" name="id_flux" value="${echapperHtmlRegul(c.id_flux)}">
             <input type="hidden" name="montant_centimes" value="${echapperHtmlRegul(String(c.montant_centimes))}">

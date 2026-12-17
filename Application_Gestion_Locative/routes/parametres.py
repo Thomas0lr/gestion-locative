@@ -3,7 +3,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 
 from routes._global_contextuel import contexte_global, portee_filtree, periode_dates
 from services.carte_interne import est_carte_interne, refus_carte_interne, verification_carte_interne
-from services.navigation_unifiee import destination_navigation, _url_locale
+from services.navigation_unifiee import destination_navigation, _url_locale, rediriger_localement
 from urllib.parse import urlsplit
 
 from database import (
@@ -148,7 +148,7 @@ def basculer_niveau_affichage():
     niveau_actuel = niveau_affichage_effectif()
     nouveau_niveau = 'essentiel' if niveau_actuel == 'complet' else 'complet'
     set_parametre('niveau_affichage', nouveau_niveau)
-    return redirect(_retour_page_d_origine(url_for('dashboard.index')))
+    return rediriger_localement(_retour_page_d_origine(url_for('dashboard.index')), url_for('dashboard.index'))
 
 @bp.route('/affichage/basculer-densite', methods=['POST'])
 def basculer_densite_carte():
@@ -156,7 +156,7 @@ def basculer_densite_carte():
     densite_actuelle = densite_carte_effective()
     nouvelle_densite = 'compact' if densite_actuelle == 'confort' else 'confort'
     set_parametre('densite_carte', nouvelle_densite)
-    return redirect(_retour_page_d_origine(url_for('dashboard.index')))
+    return rediriger_localement(_retour_page_d_origine(url_for('dashboard.index')), url_for('dashboard.index'))
 
 def _mode_suivi_normalise(mode, *, autoriser_vide=False):
     try:
@@ -607,7 +607,7 @@ def journal_retour_mode_suivi(id_action):
         if request.method == 'POST' and est_carte_interne():
             return refus_carte_interne('journal-mode-suivi:' + str(id_action), request.url, 'Retour arriere refuse : confirmation explicite manquante.')
         flash("Retour arriere refuse : confirmation explicite manquante.", 'warning')
-        return redirect(next_url)
+        return rediriger_localement(next_url, url_for('parametres.journal_audit_page'))
 
     try:
         succes, message = annuler_mode_suivi_depuis_audit(
@@ -617,7 +617,7 @@ def journal_retour_mode_suivi(id_action):
         if not succes and est_carte_interne():
             return refus_carte_interne('journal-mode-suivi:' + str(id_action), request.url, message)
         flash(message, 'success' if succes else 'warning')
-        return redirect(next_url)
+        return rediriger_localement(next_url, url_for('parametres.journal_audit_page'))
     except Exception:
         if est_carte_interne():
             logging.exception("Résultat à vérifier : journal_retour_mode_suivi")
