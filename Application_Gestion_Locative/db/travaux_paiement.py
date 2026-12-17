@@ -1,9 +1,11 @@
 """Documentation retirée de la version publique."""
 from datetime import date
 
+from services.refus_metier import RefusMetier
+
 MIGRATION_ID = '20261021_travaux_date_paiement'
 
-class DatePaiementInvalide(ValueError):
+class DatePaiementInvalide(RefusMetier):
     """Documentation retirée de la version publique."""
 
 def migrer_travaux_date_paiement(conn):

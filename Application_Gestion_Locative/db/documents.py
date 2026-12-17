@@ -4,6 +4,7 @@ import re
 import unicodedata
 from datetime import date, datetime
 from db.core import get_db_context, fetchall, fetchone, execute, BASE_DIR
+from services.refus_metier import RefusMetier
 
 TYPES_DOCS_BIEN = [
 
@@ -745,7 +746,7 @@ def valider_document_bail_unique_locataire(
     )
     if existant:
         nom = existant.get("nom_affiche") or existant.get("nom_fichier") or existant["id_document"]
-        raise ValueError(
+        raise RefusMetier(
             "Un bail valide existe deja pour ce locataire "
             f"({nom}). Archivez-le avant d'en valider un autre."
         )
@@ -836,7 +837,7 @@ def valider_liaison_document_locataire(
         (id_locataire,),
     )
     if not locataire:
-        raise ValueError("Locataire introuvable")
+        raise RefusMetier("Locataire introuvable")
     biens_document = _biens_document_pour_validation(id_document, biens_lies)
     doc = fetchone(
         "SELECT type_document, statut, archive FROM documents WHERE id_document = ?",
@@ -854,7 +855,7 @@ def valider_liaison_document_locataire(
         return
     id_bien_locataire = (locataire.get('id_bien_affecte') or '').strip()
     if id_bien_locataire not in biens_document:
-        raise ValueError(
+        raise RefusMetier(
             "Rattachement refuse : le locataire n'appartient a aucun bien lie au document."
         )
     if doc:

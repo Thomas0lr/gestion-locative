@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
+from tests import aides_html
 from tests.test_arborescence_actions_lot_a import _ChoixLocataire, _fichiers_isoles
 from tests.test_arborescence_modifications_g import (
     Formulaires, contexte, etat, etat_url, messages, refs as refs_g,
@@ -323,9 +324,8 @@ def test_scripts_rendus_compilent_et_fonctions_formulaire_disponibles(client, ca
                     'ligne_quote_part': '155', 'ligne_notes': 'Ligne rejouee'}
         response = client.post(url, data=data)
     assert response.status_code == 200
-    scripts = [script for attrs, script in re.findall(
-        r'<script\b([^>]*)>(.*?)</script>', response.get_data(as_text=True), re.S)
-        if script.strip() and 'application/json' not in attrs]
+    scripts = [script for attrs, script in aides_html.scripts(response.get_data(as_text=True))
+               if script.strip() and not any('application/json' in (valeur or '') for valeur in attrs.values())]
     assert scripts
     node = shutil.which('node')
     assert node, 'Node est requis pour compiler le JavaScript réellement rendu'

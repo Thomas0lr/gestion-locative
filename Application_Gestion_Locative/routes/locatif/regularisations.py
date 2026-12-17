@@ -21,7 +21,8 @@ from datetime import date, datetime
 from helpers_flash import flash_db_error
 
 from flask import render_template, request, redirect, url_for, flash, abort, jsonify, Response, current_app
-from services.navigation_unifiee import est_navigation_unifiee, reponse_navigation, nav_url
+from services.navigation_unifiee import est_navigation_unifiee, reponse_navigation, nav_url, rediriger_localement
+from services.refus_metier import MESSAGE_ERREUR_INTERNE
 from routes.locatif._vues_contextuelles import render_operations, perimetre_dossiers, flash_resultat_a_verifier
 from markupsafe import Markup, escape
 from services.mention_decompte import (avec_avertissement_regularisation, avec_decision_regularisation, avertissement_de_la_regularisation,
@@ -906,7 +907,7 @@ def regularisation_ajouter():
                   f"locataire ({_nom_autre}). Aucune donnée n'a été modifiée.", 'danger')
             if est_navigation_unifiee():
                 return reponse_navigation('refus', url_for('locatif.regularisation_liste', annee=annee))
-            return redirect(url_retour_carte() or url_for('locatif.regularisation_liste', annee=annee))
+            return rediriger_localement(url_retour_carte() or url_for('locatif.regularisation_liste', annee=annee), url_for('locatif.regularisation_liste', annee=annee))
         if existante and 'confirmer_ecrasement' not in f:
 
             _reg_existante_detail = get_regularisation(id_reg_test) or {}
@@ -1214,7 +1215,7 @@ def regularisation_ajouter():
             if est_navigation_unifiee():
                 return reponse_navigation('succes', nav_url('locatif.regularisation_rapprochement',
                     id_reg=id_reg_test, nav_conserver_retour=True))
-            return redirect(url_retour_carte() or url_for('locatif.regularisation_rapprochement', id_reg=id_reg_test))
+            return rediriger_localement(url_retour_carte() or url_for('locatif.regularisation_rapprochement', id_reg=id_reg_test), url_for('locatif.regularisation_rapprochement', id_reg=id_reg_test))
 
         except Exception as e:
             logging.error("Erreur enregistrement régularisation : %s", e, exc_info=True)
@@ -1342,9 +1343,9 @@ def regularisation_rapprochement_proposer(id_reg):
 
     try:
         candidats = proposer_rapprochements_auto(id_reg)
-    except Exception as exc:
-        logging.error("rapprochement_proposer(%s) : %s", id_reg, exc)
-        return jsonify({'erreur': str(exc), 'candidats': []}), 500
+    except Exception:
+        logging.exception("rapprochement_proposer(%s)", id_reg)
+        return jsonify({'erreur': MESSAGE_ERREUR_INTERNE, 'candidats': []}), 500
 
     return jsonify({'candidats': candidats, 'nb': len(candidats)})
 
@@ -1904,11 +1905,11 @@ def regularisation_gemma_analyser():
             fichier.save(tmp.name)
             chemin_tmp = tmp.name
         resultat = client.extraire_decompte_syndic(chemin_tmp)
-    except Exception as exc:  # noqa: BLE001
-        logging.error("regularisation_gemma_analyser : %s", exc, exc_info=True)
+    except Exception:  # noqa: BLE001
+        logging.exception("regularisation_gemma_analyser")
         return jsonify({
             'statut': 'erreur',
-            'erreur': f'Erreur interne lors de l\'analyse : {exc}',
+            'erreur': MESSAGE_ERREUR_INTERNE,
             'lignes': [],
         }), 500
     finally:

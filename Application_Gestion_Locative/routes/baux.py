@@ -45,9 +45,10 @@ from services.validite_dpe import choisir_dpe, est_dpe_individuel, evaluer_valid
 from services import validite_dpe as _validite
 from db.revision_irl import territoire_contrat_irl, est_regime_commercial
 from db.indexation_commerciale import MESSAGE_BAIL_COMMERCIAL
-import io, os, uuid, re, logging, sqlite3
+import io, os, uuid, re, logging, sqlite3, hashlib
 from helpers import paginer, safe_int, safe_float, save_uploaded_file, allowed_file, log_action, euros_to_cents
-from helpers import chemin_fichier_servable
+from helpers import chemin_fichier_servable, chemin_document_confine
+from werkzeug.utils import secure_filename
 from datetime import date, datetime, timedelta
 
 bp = Blueprint('baux', __name__)
@@ -1608,7 +1609,14 @@ def _generer_acte_reconduction_tacite_docx(loc, bail_actuel, ctx):
 def _nom_fichier_acte_reconduction(id_locataire, ctx):
     """Documentation retirée de la version publique."""
     date_effet = (ctx.get('date_effet') or date.today().isoformat()).replace('-', '')
-    return f"Courrier_Reconduction_Tacite_{id_locataire}_{date_effet}.docx"
+
+    brut = f"Courrier_Reconduction_Tacite_{id_locataire}_{date_effet}.docx"
+    nom = secure_filename(brut)
+    if nom != brut:
+        empreinte = hashlib.sha256(str(id_locataire).encode('utf-8')).hexdigest()[:8]
+        base_nom, extension = os.path.splitext(nom)
+        nom = f"{base_nom}_{empreinte}{extension}"
+    return nom
 
 def _lien_regime_reconduction(id_locataire, loc, bail_actuel, ctx):
     """Documentation retirée de la version publique."""
@@ -1732,11 +1740,15 @@ def acte_reconduction_tacite_enregistrer(id_locataire):
 
     annee = (ctx.get('date_courrier') or date.today().isoformat())[:4]
     sous_dossier_rel = os.path.join('actes_reconduction', annee)
-    dossier_abs = os.path.join(UPLOAD_DIR, sous_dossier_rel)
-    os.makedirs(dossier_abs, exist_ok=True)
-
     chemin_relatif = os.path.join(sous_dossier_rel, filename).replace('\\', '/')
-    chemin_absolu = os.path.join(dossier_abs, filename)
+    try:
+
+        chemin_absolu = chemin_document_confine(chemin_relatif, racine=UPLOAD_DIR)
+    except ValueError:
+        flash("Le courrier n'est pas enregistré : son nom de fichier n'est pas accepté. "
+              "Vous pouvez le télécharger sans l'enregistrer.", 'warning')
+        return redirect(url_for('baux.acte_reconduction_tacite_apercu', id_locataire=id_locataire))
+    os.makedirs(os.path.dirname(chemin_absolu), exist_ok=True)
     with open(chemin_absolu, 'wb') as fh:
         fh.write(buf.getvalue())
 

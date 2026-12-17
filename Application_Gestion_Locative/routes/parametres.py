@@ -95,9 +95,12 @@ def backup_complet_restaurer():
         return redirect(url_for('parametres.backup'))
     try:
         with espace_temporaire(tempfile.gettempdir(), 'reception_ensemble_') as temp:
-            chemin = archive_local or os.path.join(temp, 'ensemble.zip')
+
             if archive:
+                chemin = os.path.join(temp, 'ensemble.zip')
                 archive.save(chemin)
+            else:
+                chemin = archive_local
             nouveau = restaurer_ensemble(chemin, destination)
         flash(f'Restauration complete verifiee dans {nouveau}. Fermez cette application, ouvrez ce nouveau dossier puis suivez REPRENDRE.txt pour installer et lancer sans IA.', 'success')
         session.pop('recovery_form', None)
@@ -1516,8 +1519,8 @@ def ocr_analyser():
             if ext not in EXTENSIONS_OCR:
                 erreur = f"Format non supporté ({ext}). Utilisez PDF, PNG, JPG, TIFF."
             else:
-                safe_name = secure_filename(fichier.filename)
-                suffixe = f"_{safe_name}" if safe_name else f".{ext}"
+
+                suffixe = f".{ext}"
                 tmp = tempfile.NamedTemporaryFile(
                     delete=False,
                     dir=OCR_UPLOAD_DIR,

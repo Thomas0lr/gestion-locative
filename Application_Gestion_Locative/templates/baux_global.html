@@ -29,7 +29,7 @@
       <div class="modal-footer py-2">
         <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Annuler</button>
         <button type="button" class="btn btn-primary btn-sm"
-                onclick="var v=document.getElementById('selectLocataireBail').value; if(v) naviguerDepuisFiche('/locataire/'+v+'/baux'); else alert('Veuillez sélectionner un locataire.');">
+                onclick="var v=document.getElementById('selectLocataireBail').value; if(v) naviguerDepuisFiche('/locataire/'+encodeURIComponent(v)+'/baux'); else alert('Veuillez sélectionner un locataire.');">
           <i class="bi bi-arrow-right me-1"></i>Gérer les baux
         </button>
       </div>

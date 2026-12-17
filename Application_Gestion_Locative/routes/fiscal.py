@@ -1,6 +1,6 @@
 """Documentation retirée de la version publique."""
 from services.navigation_unifiee import est_navigation_unifiee, reponse_navigation
-from flask import Blueprint, render_template, request, redirect, url_for, flash, abort, send_file, send_from_directory
+from flask import Blueprint, Response, render_template, request, redirect, url_for, flash, abort, send_file, send_from_directory
 
 from database import (
     get_societes, get_biens, get_locataires, get_flux, get_annees_flux,
@@ -72,6 +72,7 @@ from db.fonds_travaux_copro import (
 )
 from db.fiscal.refs_2072 import base_p229_n1
 from db.repartition import RepartitionRefusee
+from services.refus_metier import message_pour_utilisateur
 from db.cles_repartition import (
     archiver_cle, biens_admis_dans_une_cle, biens_hors_cadre_des_cles, changements_apres_depot, choisir_cle, creer_cle, description_choix_cle, description_reponse_immeuble,
     lire_cles, modifier_cle, pourcentage_affiche, repondre_immeuble, REFUS_LOGEMENT_OFFERT,
@@ -583,13 +584,12 @@ def fiscal_export(id_societe):
     buf.seek(0)
 
     nom_fichier = f"fiscal_{annee_int}_{id_societe}.xlsx"
-    return (
+
+    return Response(
         buf.getvalue(),
-        200,
-        {
-            'Content-Type':        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'Content-Disposition': f'attachment; filename="{nom_fichier}"',
-        },
+        status=200,
+        mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        headers={'Content-Disposition': f'attachment; filename="{nom_fichier}"'},
     )
 
 def _agreger_syntheses_par_societe(annee_int, calculs_ir=None):
@@ -1784,7 +1784,7 @@ def fiscal_2072_cle_charge(id_societe):
             resultat = choisir_cle(conn, id_societe, annee_int, origine, id_origine, brut or None, admises,
                                    depot=depot, confirmer_depose=confirmer, motif=motif)
     except RepartitionRefusee as exc:
-        return _refus_cle(str(exc), id_societe, soc, societes, annee_int, saisie, suffixe)
+        return _refus_cle(message_pour_utilisateur(exc), id_societe, soc, societes, annee_int, saisie, suffixe)
     except Exception as exc:
         logging.error("Clé d'une charge commune à vérifier : %s", exc, exc_info=True)
         return _vc05_incertain(url_for('fiscal.fiscal_2072', id_societe=id_societe, annee=annee_int), suffixe=suffixe)
@@ -1811,7 +1811,7 @@ def fiscal_2072_cles(id_societe):
             admis = biens_admis_dans_une_cle(conn, id_societe, annee_int, parts, noms_connus=_noms_connus_des_biens(conn, parts))
             id_cle = creer_cle(conn, id_societe, nom, note, parts, admis)
     except RepartitionRefusee as exc:
-        return _refus_cle(str(exc), id_societe, soc, societes, annee_int, saisie)
+        return _refus_cle(message_pour_utilisateur(exc), id_societe, soc, societes, annee_int, saisie)
     except Exception as exc:
         logging.error("Création d'une clé de répartition à vérifier : %s", exc, exc_info=True)
         return _vc05_incertain(url_for('fiscal.fiscal_2072', id_societe=id_societe, annee=annee_int))
@@ -1840,7 +1840,7 @@ def fiscal_2072_cle(id_societe, id_cle):
                 raise RepartitionRefusee("Cette action n'est pas reconnue par le logiciel : rien n'a été enregistré. "
                                          "Rechargez la page de la déclaration 2072, puis refaites votre choix avec les boutons de la page.")
     except RepartitionRefusee as exc:
-        return _refus_cle(str(exc), id_societe, soc, societes, annee_int, saisie, suffixe)
+        return _refus_cle(message_pour_utilisateur(exc), id_societe, soc, societes, annee_int, saisie, suffixe)
     except Exception as exc:
         logging.error("Geste sur une clé de répartition à vérifier : %s", exc, exc_info=True)
         return _vc05_incertain(url_for('fiscal.fiscal_2072', id_societe=id_societe, annee=annee_int), suffixe=suffixe)
@@ -1880,13 +1880,13 @@ def fiscal_2072_immeuble_offre(id_societe):
                                          depot=depot, confirmer_depose=confirmer, motif=motif)
     except RepartitionRefusee as exc:
         fiche = next((v.get('id_bien_fiche') for v in vides if v['id_bien'] == id_bien and v['a_un_logement']), None)
-        if est_navigation_unifiee() and fiche and offre == 'offert' and str(exc) == REFUS_LOGEMENT_OFFERT:
+        if est_navigation_unifiee() and fiche and offre == 'offert' and exc.message_utilisateur == REFUS_LOGEMENT_OFFERT:
 
             bloc = render_template('_navigation_refus_lien.html', action=request.path, url=url_for('biens.biens_modifier', id_bien=fiche) + '#mise-en-location',
                                    libelle=LIBELLE_LIEN_MISE_EN_LOCATION,
                                    nav_formulaire=request.form.get('nav_formulaire') or request.headers.get('X-Nav-Formulaire', ''))
-            return reponse_navigation('refus', messages=[str(exc)], formulaire_html=bloc)
-        return _refus_cle(str(exc), id_societe, soc, societes, annee_int, {}, suffixe, saisie_offre=saisie)
+            return reponse_navigation('refus', messages=[message_pour_utilisateur(exc)], formulaire_html=bloc)
+        return _refus_cle(message_pour_utilisateur(exc), id_societe, soc, societes, annee_int, {}, suffixe, saisie_offre=saisie)
     except Exception as exc:
         logging.error("Réponse sur un immeuble vide à vérifier : %s", exc, exc_info=True)
         return _vc05_incertain(url_for('fiscal.fiscal_2072', id_societe=id_societe, annee=annee_int), suffixe=suffixe)
@@ -2034,12 +2034,11 @@ def fiscal_preparation_export(id_societe):
 
     payload = '﻿'.encode('utf-8') + contenu.encode('utf-8')
     nom_fichier = f"preparation_fiscale_{annee_int}_{id_societe}.csv"
-    return (
+
+    return Response(
         payload,
-        200,
-        {
-            'Content-Type':        'text/csv; charset=utf-8',
-            'Content-Disposition': f'attachment; filename="{nom_fichier}"',
-        },
+        status=200,
+        mimetype='text/csv',
+        headers={'Content-Disposition': f'attachment; filename="{nom_fichier}"'},
     )
 

@@ -82,7 +82,7 @@ import io
 import uuid
 from helpers_flash import flash_db_error
 
-from services.navigation_unifiee import destination_navigation, reponse_navigation, signer_retour
+from services.navigation_unifiee import destination_navigation, reponse_navigation, rediriger_localement, signer_retour
 
 def _appel_propre_du_formulaire(transaction):
     """Documentation retirée de la version publique."""
@@ -1564,7 +1564,7 @@ def flux_enregistrer_paiement(id_transaction):
     flux_row = fetchone("SELECT * FROM flux_financiers WHERE id_transaction = ?", (id_transaction,))
     if not flux_row:
         flash("Flux introuvable.", 'danger')
-        return redirect(url_retour_carte() or url_for('flux.flux_liste'))
+        return rediriger_localement(url_retour_carte() or url_for('flux.flux_liste'), url_for('flux.flux_liste'))
     def _rendu_paiement(etat='propre'):
         locataire_paiement = get_locataire(flux_row.get('id_locataire')) if flux_row.get('id_locataire') else None
         dossier_paiement_disponible = bool(locataire_paiement and not locataire_paiement.get('archive') and fetchone(

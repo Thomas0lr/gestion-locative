@@ -8,6 +8,7 @@ import unicodedata
 import logging
 from datetime import datetime
 from werkzeug.utils import secure_filename
+from services.refus_metier import RefusMetier
 from database import UPLOAD_DIR
 
 
@@ -316,7 +317,7 @@ def log_exception_visible(contexte: str, exc: Exception, *, bloquant: bool = Fal
     }
 
 
-class MontantInvalideError(ValueError):
+class MontantInvalideError(RefusMetier):
     """Documentation retirée de la version publique."""
 
 

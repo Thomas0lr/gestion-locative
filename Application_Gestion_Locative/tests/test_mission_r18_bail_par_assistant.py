@@ -1,5 +1,6 @@
 """Documentation retirée de la version publique."""
 import io
+from html import escape
 
 import pytest
 from flask import Flask, Blueprint, get_flashed_messages, url_for
@@ -62,12 +63,12 @@ def _build_app_rendu():
             app.add_url_rule(
                 f"/stub/{bp_name}/{endpoint_name}",
                 endpoint=endpoint,
-                view_func=lambda e=endpoint: e,
+                view_func=lambda e=endpoint: escape(e),
             )
         else:
             app.add_url_rule(
                 f"/stub/{endpoint}", endpoint=endpoint,
-                view_func=lambda e=endpoint: e,
+                view_func=lambda e=endpoint: escape(e),
             )
 
     return app

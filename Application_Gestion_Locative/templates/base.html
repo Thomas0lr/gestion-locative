@@ -8,8 +8,14 @@
   <link href="{{ url_for('static', filename='vendor/bootstrap/5.3.2/css/bootstrap.min.css') }}" rel="stylesheet">
   <link href="{{ url_for('static', filename='vendor/bootstrap-icons/1.11.3/font/bootstrap-icons.css') }}" rel="stylesheet">
   <script>
+    // SEC-CODEQL-4 : UNE règle d'adresse locale, appelée partout (même règle que `rediriger_localement` côté serveur) :
+    // une chaîne, une seule barre oblique de tête, aucune barre oblique inverse, aucun caractère de contrôle.
+    function adresseLocaleSure(url) {
+      return typeof url === 'string' && url.startsWith('/') && !url.startsWith('//')
+        && url.indexOf('\\') === -1 && !/[\u0000-\u001f\u007f]/.test(url);
+    }
     function naviguerDepuisFiche(url) {
-      if (!window.carteInterneNaviguer || !window.carteInterneNaviguer(url)) window.location.assign(url);
+      if (adresseLocaleSure(url) && (!window.carteInterneNaviguer || !window.carteInterneNaviguer(url))) window.location.assign(url);
     }
     function rechargerDepuisFiche() {
       if (!window.carteInterneRecharger || !window.carteInterneRecharger()) window.location.reload();

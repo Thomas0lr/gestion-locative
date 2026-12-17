@@ -8,6 +8,7 @@ import shutil
 import subprocess
 
 import pytest
+from tests import aides_html
 from tests.test_portefeuille_visuel import portefeuille, page
 
 
@@ -127,7 +128,7 @@ def test_theme_initial_sombre_et_patrimoine_preserve(portefeuille):
 
 def test_theme_execute_sans_choix_avec_choix_et_stockage_indisponible():
     base=Path('templates/base.html').read_text(encoding='utf8')
-    script=next(s for s in re.findall(r'<script>(.*?)</script>',base,re.S) if 'function storedTheme()' in s)
+    script=next(s for attributs,s in aides_html.scripts(base) if not attributs and 'function storedTheme()' in s)
     node=shutil.which('node')
     if not node:
         pytest.skip('Node indisponible ; recette native requise pour le thème')

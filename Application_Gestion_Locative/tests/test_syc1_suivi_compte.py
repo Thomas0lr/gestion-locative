@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from db import copro_controle as cc
+from tests import aides_html
 
 RACINE = Path(__file__).resolve().parent.parent
 SOC = 'SOC-SYC1'
@@ -35,7 +36,7 @@ def corps(reponse):
     return reponse.get_data(as_text=True)
 
 def sans_script(page):
-    return re.sub(r'(?s)<script\b.*?</script>', ' ', page)
+    return aides_html.sans_scripts(page)
 
 def texte(page):
     sans = re.sub(r"<[^>]+>", " ", sans_script(page))

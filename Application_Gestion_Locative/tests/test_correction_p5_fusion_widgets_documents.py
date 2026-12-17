@@ -4,6 +4,7 @@ import os
 import re
 import sqlite3
 import sys
+from html import escape
 
 import pytest
 from flask import Flask
@@ -83,7 +84,7 @@ def _build_app(monkeypatch=None):
     ]
     for endpoint in stubs:
         app.add_url_rule(f"/{endpoint}", endpoint=endpoint,
-                         view_func=lambda e=endpoint: e)
+                         view_func=lambda e=endpoint: escape(e))
     app.add_url_rule('/dashboard', endpoint='dashboard.index',
                      view_func=lambda: '')
 
@@ -107,7 +108,7 @@ def _build_app(monkeypatch=None):
         app.add_url_rule(
             f"/{bp_name}/{endpoint_name}",
             endpoint=f"{bp_name}.{endpoint_name}",
-            view_func=lambda b=bp_name, e=endpoint_name: f"{b}.{e}",
+            view_func=lambda b=bp_name, e=endpoint_name: escape(f"{b}.{e}"),
         )
     app.jinja_env.globals['csrf_token'] = lambda: ''
     app.jinja_env.filters['slug'] = lambda v: str(v or '').replace(' ', '-')

@@ -139,9 +139,8 @@ def get_flux(id_locataire=None, id_bien=None, id_societe=None,
     }
     if tri not in COLS_AUTORISEES:
         tri = 'mois_facturation'
-    ordre = ordre.upper()
-    if ordre not in ('ASC', 'DESC'):
-        ordre = 'DESC'
+
+    ordre = 'ASC' if str(ordre).upper() == 'ASC' else 'DESC'
 
     where, params = _flux_filtres(id_locataire, id_bien, id_societe,
                                   statut, mois_debut, mois_fin)

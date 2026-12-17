@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 from urllib.parse import urlsplit, parse_qs
 
@@ -13,6 +14,15 @@ from tests.test_vc06c_documents import docs, soup
 def rendu_widget(page, client, url):
     """Documentation retirée de la version publique."""
     parsed = soup(client.get(url))
+
+    scripts = parsed.find_all('script')
+    tete = [s for s in parsed.head.select('script:not([src])') if s.string and 'function adresseLocaleSure(' in s.string]
+    assert len(tete) == 1, "la garde adresseLocaleSure doit être définie dans le <head> de la page rendue"
+    for script in parsed.select('script[src]'):
+        source = (APP / 'static' / urlsplit(script['src']).path.removeprefix('/static/')).resolve()
+        if source.is_file() and 'adresseLocaleSure(' in source.read_text(encoding='utf-8'):
+            assert scripts.index(tete[0]) < scripts.index(script), script['src']
+    tete = [tete[0].string]
     for script in parsed.select('script[src]'):
         filename = urlsplit(script['src']).path.removeprefix('/static/')
         if filename in ('js/carte_interne.js', 'js/navigation_arborescence.js'):
@@ -23,6 +33,9 @@ def rendu_widget(page, client, url):
         assert asset.is_relative_to((APP / 'static').resolve()) and asset.is_file()
         script.attrs = {}
         script.string = asset.read_text(encoding='utf-8')
+    garde = parsed.new_tag('script')
+    garde.string = re.search(r'function adresseLocaleSure\(url\) \{.*?\n    \}', tete[0], re.S).group(0)
+    parsed.body.insert(0, garde)
     body = parsed.body.decode_contents()
     frame = parent(page, body)
     frame.add_style_tag(path=str(APP / 'static/vendor/bootstrap/5.3.2/css/bootstrap.min.css'))

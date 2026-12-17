@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from db import copro_controle as cc
+from tests import aides_html
 
 RACINE = Path(__file__).resolve().parent.parent
 SOC = 'SOC-SYB'
@@ -453,5 +454,5 @@ def test_ecran_un_seul_bouton_plein_roles_gl_et_aucune_couleur_en_dur(syb):
     gabarit = (RACINE / 'templates' / 'copro' / 'appel_grille.html').read_text(encoding='utf-8')
     assert gabarit.count('btn-primary') == 1
     assert not re.search(r'#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|rgb\(|style="[^"]*color', gabarit)
-    visible = re.sub(r'(?s)<script\b.*?</script>', ' ', corps(client.get(url_nouveau(ids))))
+    visible = aides_html.sans_scripts(corps(client.get(url_nouveau(ids))))
     assert not re.search(r'\b(id_cle|SQL|JSON|NULL|None)\b', texte(visible))

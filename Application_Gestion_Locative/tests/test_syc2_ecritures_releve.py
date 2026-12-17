@@ -12,6 +12,7 @@ import pytest
 
 from db import copro_controle as cc
 from db import schema
+from tests import aides_html
 
 RACINE = Path(__file__).resolve().parent.parent
 SOC = 'SOC-SYC2'
@@ -39,7 +40,7 @@ def corps(reponse):
     return reponse.get_data(as_text=True)
 
 def sans_script(page):
-    return re.sub(r'(?s)<script\b.*?</script>', ' ', page)
+    return aides_html.sans_scripts(page)
 
 def plat(phrase):
     """Documentation retirée de la version publique."""
@@ -769,7 +770,7 @@ def test_garde_404_et_ecran_de_saisie(syc):
     zone = bloc(page, 'form-ecritures', 'form-ecritures-fin')
     assert len(re.findall(r'class="[^"]*\bbtn-primary\b', zone)) == 1
     assert 'Enregistrer les écritures' in texte(zone)
-    vu = texte(re.sub(r'(?s)<style\b.*?</style>', ' ', page))
+    vu = texte(aides_html.sans_elements(page, ('style',)))
     assert not MOTS_INTERDITS.search(vu) and not MOTS_INTERNES.search(vu)
     assert not re.search(r'style="[^"]*#[0-9a-fA-F]{3,6}', page.split('data-testid="form-ecritures"')[1])
 

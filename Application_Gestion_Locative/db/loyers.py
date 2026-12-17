@@ -1435,7 +1435,7 @@ def parser_csv_indices_irl(contenu_texte):
 
         reste = ligne[m.end():] + ' ' + ligne[:m.start()]
         valeur = None
-        for token in re.findall(r'\d+[.,]\d+|\d+', reste):
+        for token in re.findall(r'\d+(?:[.,]\d+)?', reste):
             candidat = token.replace(',', '.')
             try:
                 v = float(candidat)

@@ -517,7 +517,7 @@ def setup():
 
                     logging.critical("Demarrage refuse : %s", _exc_b6)
                     return Response(
-                        "Demarrage refuse - " + str(_exc_b6),
+                        "Demarrage refuse - " + _exc_b6.message_utilisateur,
                         status=503, mimetype='text/plain',
                     )
                 _db_initialized = True

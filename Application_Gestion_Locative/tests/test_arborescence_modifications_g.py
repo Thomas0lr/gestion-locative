@@ -9,6 +9,7 @@ import subprocess
 
 import pytest
 
+from tests import aides_html
 from tests.test_arborescence_actions_lot_a import _fichiers_isoles
 from tests.test_mode_suivi_ui_surfaces import _seed_modes
 
@@ -328,7 +329,7 @@ def test_flux_total_reagit_au_mois_et_locataire_script_rendu(app_test, refs, apr
     html=page.get_data(as_text=True)
     donnees=form(html,'loyer_hc_appele')
     valeurs={a['id']:donnees['data'].get(n,'') for n,a in donnees['champs'].items() if a.get('id')}
-    script=next(s for s in re.findall(r'<script[^>]*>(.*?)</script>',html,re.S) if 'function calcTotal()' in s)
+    script=next(s for _attributs,s in aides_html.scripts(html) if 'function calcTotal()' in s)
     node=shutil.which('node')
     assert node,'Node requis pour exécuter le script réellement rendu'
     harness=r'''

@@ -1149,8 +1149,8 @@ _PAT_NUMERO_PIECE = re.compile(
 
 _PAT_DENOMINATION_KBIS = re.compile(
     r'D[eé]nomination(?:\s+ou\s+raison\s+sociale)?\s*:?\s*([A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇ'
-    r'A-Z0-9][A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇA-Z0-9 \-\'.&]{0,79})'
-    r'|Raison\s+sociale\s*:?\s*([A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇA-Z0-9][A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇA-Z0-9 \-\'.&]{0,79})',
+    r'0-9][A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇ0-9 \-\'.&]{0,79})'
+    r'|Raison\s+sociale\s*:?\s*([A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇ0-9][A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇ0-9 \-\'.&]{0,79})',
     re.IGNORECASE,
 )
 

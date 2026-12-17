@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
+from tests import aides_html
 from tests.test_arborescence_actions_lot_a import _fichiers_isoles
 from tests.test_arborescence_saisie_lot_b import Formulaire, contexte
 from tests.test_mode_suivi_ui_surfaces import _seed_modes, MODES
@@ -53,7 +54,7 @@ def test_total_refus_recalcule_par_js_sans_croire_total_poste(app_test, db_test)
     body = response.get_data(as_text=True)
     form = Formulaire(body)
     champs = {a['id']:{'value':a.get('value','')} for a in form.inputs.values() if a.get('id')}
-    script = next(s for s in re.findall(r'<script[^>]*>(.*?)</script>', body, re.S) if 'function calcTotal()' in s)
+    script = next(s for _attributs, s in aides_html.scripts(body) if 'function calcTotal()' in s)
     resultat = _node('const champs=' + json.dumps(champs) + "; const attente=[]; const document={readyState:'loading',getElementById:id=>champs[id],addEventListener:(_e,fn)=>attente.push(fn)};\n" + script + "\nattente.forEach(fn=>fn()); champs.mois_facturation.value='2026-01'; console.log(JSON.stringify(champs));")
     assert resultat['total_display']['value'] == '753.57'
     assert resultat['encaisse']['value'] == '600.12'
@@ -72,7 +73,7 @@ def test_total_flux_existant_avec_report_reste_inchange_a_ouverture(app_test, db
 
     champs['id_locataire']={'value':form.selections['id_locataire']}
     assert form.selections['id_locataire']=='ui_loc_complete'
-    script=next(s for s in re.findall(r'<script[^>]*>(.*?)</script>',body,re.S) if 'function calcTotal()' in s)
+    script=next(s for _attributs,s in aides_html.scripts(body) if 'function calcTotal()' in s)
 
     resultat=_node('const champs='+json.dumps(champs)+"; const ecouteurs=[]; for(const c of Object.values(champs)){c.addEventListener=(_e,fn)=>ecouteurs.push(fn);}"
                    " const document={getElementById:id=>champs[id]};\n"+script+"\nconst avant=champs.total_display.value; ecouteurs.forEach(fn=>fn());"

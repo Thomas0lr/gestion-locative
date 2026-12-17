@@ -1,6 +1,7 @@
 """Documentation retirée de la version publique."""
 import sqlite3
 from datetime import date, timedelta
+from html import escape
 from pathlib import Path
 
 from flask import Flask, render_template as rendre_template_reel
@@ -28,12 +29,12 @@ def _build_app():
     @app.route("/bail/<id_locataire>/apercu", endpoint="bail_apercu")
     def bail_apercu_stub(id_locataire):
         """Documentation retirée de la version publique."""
-        return id_locataire
+        return escape(id_locataire)
 
     @app.route("/bail/<id_locataire>/telecharger", endpoint="bail_telecharger")
     def bail_telecharger_stub(id_locataire):
         """Documentation retirée de la version publique."""
-        return id_locataire
+        return escape(id_locataire)
 
     @app.route("/locataires", endpoint="locataires_liste")
     def locataires_liste_stub():

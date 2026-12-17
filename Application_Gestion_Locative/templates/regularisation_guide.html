@@ -9,7 +9,7 @@
   <div class="d-flex align-items-center gap-2">
     <label class="fw-semibold mb-0">Année :</label>
     <select id="anneeSelect" class="form-select form-select-sm" style="width:auto"
-            onchange="naviguerDepuisFiche('?annee='+this.value)">
+            onchange="naviguerDepuisFiche(location.pathname+'?annee='+encodeURIComponent(this.value))">
       {% for a in annees %}
         <option value="{{ a }}" {% if a|int == annee %}selected{% endif %}>{{ a }}</option>
       {% endfor %}

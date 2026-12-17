@@ -1,4 +1,5 @@
 """Documentation retirée de la version publique."""
+from html import escape
 from pathlib import Path
 
 from flask import Blueprint, Flask, render_template
@@ -170,7 +171,7 @@ def _build_app(documents):
     }
 
     for endpoint, rule in simple_endpoints.items():
-        app.add_url_rule(rule, endpoint, lambda id_document=None, endpoint=endpoint: endpoint)
+        app.add_url_rule(rule, endpoint, lambda id_document=None, endpoint=endpoint: escape(endpoint))
 
     @app.get("/documents", endpoint="documents_liste")
     def documents_liste():

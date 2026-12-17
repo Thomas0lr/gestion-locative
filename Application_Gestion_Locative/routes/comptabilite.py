@@ -47,6 +47,7 @@ from services.regles_pre_comptabilite import (
 
 from services.navigation_unifiee import est_navigation_unifiee, reponse_navigation, destination_navigation
 from services.carte_interne import est_carte_interne, refus_carte_interne, verification_carte_interne
+from services.refus_metier import MESSAGE_ERREUR_INTERNE
 
 bp = Blueprint('comptabilite', __name__)
 
@@ -1511,12 +1512,12 @@ def rapprochement_generique_proposer(type_origine, id_origine):
 
     try:
         candidats = deps['proposer_pour_origine'](type_origine, id_origine)
-    except Exception as exc:
-        logging.error(
-            "rapprochement_generique_proposer(%s, %s) : %s",
-            type_origine, id_origine, exc,
+    except Exception:
+        logging.exception(
+            "rapprochement_generique_proposer(%s, %s)",
+            type_origine, id_origine,
         )
-        return jsonify({'erreur': str(exc), 'candidats': []}), 500
+        return jsonify({'erreur': MESSAGE_ERREUR_INTERNE, 'candidats': []}), 500
     return jsonify({'candidats': candidats, 'nb': len(candidats)})
 
 @bp.route('/rapprochement/<type_origine>/<id_origine>/creer', methods=['POST'])

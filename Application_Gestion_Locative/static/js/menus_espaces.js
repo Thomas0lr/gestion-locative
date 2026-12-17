@@ -9,7 +9,7 @@
 
   var lien = function (l, classe) {
     var a = document.createElement('a');
-    a.href = l.url;
+    if (adresseLocaleSure(l.url)) a.href = l.url;   
     a.textContent = l.libelle;
     if (classe) a.className = classe;
     if (l.precision) a.title = l.precision;

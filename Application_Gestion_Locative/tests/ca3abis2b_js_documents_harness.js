@@ -105,9 +105,9 @@ function parseEtape(s) {
   let m = s.match(/^([a-zA-Z][a-zA-Z0-9]*)/);
   if (m) { e.tag = m[1].toLowerCase(); s = s.slice(m[0].length); }
   while (s.length) {
-    if ((m = s.match(/^#((?:\\.|[^.\[:#])+)/))) { e.id = dejoindre(m[1]); }
-    else if ((m = s.match(/^\.((?:\\.|[^.\[:#])+)/))) { e.classes.push(dejoindre(m[1])); }
-    else if ((m = s.match(/^\[([a-zA-Z0-9_-]+)(?:="((?:\\.|[^"])*)")?\]/))) { e.attrs.push([m[1], m[2] === undefined ? null : dejoindre(m[2])]); }
+    if ((m = s.match(/^#((?:\\.|[^.\[:#\\])+)/))) { e.id = dejoindre(m[1]); }
+    else if ((m = s.match(/^\.((?:\\.|[^.\[:#\\])+)/))) { e.classes.push(dejoindre(m[1])); }
+    else if ((m = s.match(/^\[([a-zA-Z0-9_-]+)(?:="((?:\\.|[^"\\])*)")?\]/))) { e.attrs.push([m[1], m[2] === undefined ? null : dejoindre(m[2])]); }
     else if ((m = s.match(/^:checked/))) { e.checked = true; }
     else throw new Error('selecteur non gere : ' + s);
     s = s.slice(m[0].length);

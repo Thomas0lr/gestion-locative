@@ -344,6 +344,8 @@ try:
         check('same-second three distinct backups', len(set(paths)), 3)
         check('same-second three states recovered', recovered, ['0', '1', '2'])
         (active / '.env').write_text('GESTION_LOCATIVE_HORS_IA=1\nQA_TRANSVERSE_FICTIF=1\n', encoding='utf8')
+
+        (active / '.secret_key').write_text('AUDIT-FICTIF-ISOLATION-2026', encoding='utf8')
         destination = root / 'complete_backups'
         complete = recovery.creer_ensemble(destination, secret_key=app.app.secret_key)
         state['bundle'] = complete

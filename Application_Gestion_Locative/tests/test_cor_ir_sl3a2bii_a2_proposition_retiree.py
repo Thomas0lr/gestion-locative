@@ -45,7 +45,7 @@ def _page(app_test, chemin):
 
 def _compact(html):
     """Documentation retirée de la version publique."""
-    return re.sub(r'(\s|&nbsp;|&#160;|&#8239;)+', '', html)
+    return re.sub(r'\s|&nbsp;|&#160;|&#8239;', '', html)
 
 def _champ(html):
     i = html.index('id="reintegration-montant"')

@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 import pytest
 
+from tests import aides_html
 from tests.test_arborescence_actions_lot_a import _fichiers_isoles
 from tests.test_arborescence_modifications_g import refs, form, Formulaires, contexte, etat_url
 
@@ -44,7 +45,7 @@ def test_formulaire_integre_conserve_tous_les_champs_et_scripts(app_test, refs, 
     assert 'name="csrf-token"' in html
     assert not Formulaires(html).imbrications
 
-    scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', classique, re.S)
+    scripts = [texte for _attributs, texte in aides_html.scripts(classique)]
     metier = [s for s in scripts if 'formBienEdit' in s or 'formLocataireEdit' in s]
     assert all(script in html for script in metier)
 

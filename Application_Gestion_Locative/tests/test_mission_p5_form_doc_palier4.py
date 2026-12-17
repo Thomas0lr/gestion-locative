@@ -1,6 +1,7 @@
 """Documentation retirée de la version publique."""
 import os
 import sqlite3
+from html import escape
 
 import pytest
 from flask import Flask
@@ -46,7 +47,7 @@ def _build_documents_test_app():
     }
     for endpoint, rule in simple_endpoints.items():
         app.add_url_rule(rule, endpoint,
-                         lambda id_document=None, endpoint=endpoint: endpoint)
+                         lambda id_document=None, endpoint=endpoint: escape(endpoint))
     app.register_blueprint(mod_documents.bp)
     return app
 

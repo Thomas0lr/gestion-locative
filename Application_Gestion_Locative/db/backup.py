@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from db import core
+from services.refus_metier import MessageUtilisateur
 
 _BACKUP_AUTO_LOCK = threading.Lock()
 _BACKUP_AUTO_DEJA_EFFECTUE_DANS_CE_PROCESS = False
@@ -205,7 +206,7 @@ def est_erreur_de_verrou(exc):
         exc = exc.__cause__ or exc.__context__
     return False
 
-class DemarrageRefuse(RuntimeError):
+class DemarrageRefuse(MessageUtilisateur, RuntimeError):
     """Documentation retirée de la version publique."""
 
 class SauvegardeAvantMigrationImpossible(DemarrageRefuse):

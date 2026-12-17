@@ -14,6 +14,8 @@ REPERTOIRE_CORRESPONDANCES = Path(__file__).resolve().parent / 'correspondances'
 
 _NATURE = re.compile(r'[0-9A-Za-z][0-9A-Za-z\-]*')
 
+_ALPHABET_NATURE = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-'
+
 class ErreurCorrespondance(ValueError):
     """Documentation retirée de la version publique."""
 
@@ -104,23 +106,54 @@ class Correspondance:
 def nom_du_fichier(nature, presentation, millesime):
     """Documentation retirée de la version publique."""
     _controler_identite(nature, presentation, millesime)
-    return f"{nature}_{presentation}_{millesime}.csv"
+    presentation_sure = next(p for p in PRESENTATIONS if p == presentation)
+    nature_sure = _recomposer(nature, _ALPHABET_NATURE)
+    millesime_sur = '%04d' % int(millesime)
+    return f"{nature_sure}_{presentation_sure}_{millesime_sur}.csv"
+
+def _recomposer(texte, alphabet):
+    """Documentation retirée de la version publique."""
+    sortie = []
+    for x in texte:
+        c = next((c for c in alphabet if c == x), None)
+        if c is None:
+            raise ErreurCorrespondance("nature de correspondance invalide")
+        sortie.append(c)
+    return ''.join(sortie)
+
+def _sous_le_dossier(dossier, nom):
+    """Documentation retirée de la version publique."""
+    racine = Path(dossier).resolve()
+    cible = (racine / nom).resolve()
+    if cible == racine or not cible.is_relative_to(racine):
+        return None
+    return cible
 
 def presentations_disponibles(nature, millesime, repertoire=None):
     """Documentation retirée de la version publique."""
     dossier = _dossier(repertoire)
     sortie = []
     for presentation in PRESENTATIONS:
-        if presentation == 'cerfa' or (dossier / nom_du_fichier(nature, presentation, millesime)).is_file():
+        if presentation == 'cerfa':
+            sortie.append(presentation)
+            continue
+        cible = _sous_le_dossier(dossier, nom_du_fichier(nature, presentation, millesime))
+        if cible is None:
+
+            continue
+        if cible.is_file():
             sortie.append(presentation)
     return tuple(sortie)
 
 def charger_correspondance(nature, presentation, millesime, inventaire, repertoire=None):
     """Documentation retirée de la version publique."""
     nom = nom_du_fichier(nature, presentation, millesime)
-    chemin = _dossier(repertoire) / nom
-    if chemin.is_file():
-        lignes = _lire_lignes(chemin.read_text(encoding='utf-8-sig'))
+
+    cible = _sous_le_dossier(_dossier(repertoire), nom)
+    if cible is None:
+        raise ErreurCorrespondance("fichier de correspondance hors du dossier autorisé")
+    if cible.is_file():
+        lignes = _lire_lignes(cible.read_text(encoding='utf-8-sig'))
     elif presentation == 'cerfa':
         lignes = []
     else:

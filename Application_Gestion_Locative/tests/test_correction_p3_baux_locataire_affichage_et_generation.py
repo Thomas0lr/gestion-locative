@@ -1,6 +1,7 @@
 """Documentation retirée de la version publique."""
 import io
 import sqlite3
+from html import escape
 from pathlib import Path
 
 from flask import Flask
@@ -50,7 +51,7 @@ def _build_app():
         "tresorerie",
     ]
     for endpoint in simple_endpoints:
-        app.add_url_rule(f"/{endpoint}", endpoint=endpoint, view_func=lambda endpoint=endpoint: endpoint)
+        app.add_url_rule(f"/{endpoint}", endpoint=endpoint, view_func=lambda endpoint=endpoint: escape(endpoint))
 
     for bp_name, endpoint_name in [
         ("fiscal", "fiscal_hub"),
@@ -81,7 +82,7 @@ def _build_app():
         app.add_url_rule(
             f"/{bp_name}/{endpoint_name}",
             endpoint=f"{bp_name}.{endpoint_name}",
-            view_func=lambda bp_name=bp_name, endpoint_name=endpoint_name: f"{bp_name}.{endpoint_name}",
+            view_func=lambda bp_name=bp_name, endpoint_name=endpoint_name: escape(f"{bp_name}.{endpoint_name}"),
         )
 
     app.jinja_env.globals["csrf_token"] = lambda: ""

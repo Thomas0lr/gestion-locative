@@ -78,7 +78,12 @@ def url_interne(brut, contexte):
     params.append(('carte_interne', '1'))
     params.extend((cle, val) for cle, val in contexte.items()
                   if cle != 'carte_interne' and cle not in existants)
-    return urlunsplit(('', '', cible.path, urlencode(params), cible.fragment))
+    resultat = urlunsplit(('', '', cible.path, urlencode(params), cible.fragment))
+
+    if (not resultat.startswith('/') or resultat.startswith('//') or '\\' in resultat
+            or any(ord(c) < 32 or ord(c) == 127 for c in resultat)):
+        return None
+    return resultat
 
 def transporter_fragment_retour(cible):
     """Documentation retirée de la version publique."""

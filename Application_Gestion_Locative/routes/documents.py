@@ -40,7 +40,8 @@ from helpers_flash import flash_db_error
 from markupsafe import Markup
 from urllib.parse import urlsplit
 from services.carte_interne import est_carte_interne, refus_carte_interne, verification_carte_interne
-from services.navigation_unifiee import destination_navigation, reponse_navigation
+from services.refus_metier import MESSAGE_IA_INDISPONIBLE, message_pour_utilisateur
+from services.navigation_unifiee import destination_navigation, reponse_navigation, rediriger_localement
 
 bp = Blueprint('documents', __name__)
 
@@ -291,7 +292,7 @@ def _documents_formulaire(doc, action, pre_type, pre_entite, retour, etat='propr
 
 def _retour_navigation(defaut):
     destination = destination_navigation(defaut)
-    return reponse_navigation('succes', destination=destination) or redirect(destination)
+    return reponse_navigation('succes', destination=destination) or rediriger_localement(destination, url_for('documents.documents_liste'))
 
 def _nb_imports_auto_non_revus() -> int:
     """Documentation retirée de la version publique."""
@@ -1250,15 +1251,15 @@ def documents_analyser_gemma(id_document):
 
     try:
         resultat = gemma_import_client.analyser_document(chemin_absolu)
-    except Exception as exc:  # noqa: BLE001 — defensif, jamais de 500
+    except Exception:  # noqa: BLE001 — defensif, jamais de 500
         logging.warning(
-            "Gemma analyser_document a leve une exception pour doc=%s : %s",
-            id_document, exc, exc_info=True,
+            "Gemma analyser_document a leve une exception pour doc=%s",
+            id_document, exc_info=True,
         )
         return jsonify({
             'statut':   'erreur',
             'message':  'IA non disponible',
-            'detail':   str(exc),
+            'detail':   MESSAGE_IA_INDISPONIBLE,
             'duree_s':  0.0,
             'moteur':   None,
         })
@@ -1273,6 +1274,7 @@ def documents_analyser_gemma(id_document):
         moteur = moteur_runtime or moteur_modele or None
 
     if resultat.get('statut') != 'ok':
+
         return jsonify({
             'statut':   'erreur',
             'message':  'IA non disponible',
@@ -1353,7 +1355,7 @@ def documents_supprimer(id_document):
                 return _documents_verification('supprimer', id_document)
             logging.critical(f"Erreur archivage document locataire {id_document} : {e}", exc_info=True)
             flash("Opération impossible. Veuillez réessayer.", 'danger')
-        return redirect(retour or url_for('documents.documents_liste'))
+        return rediriger_localement(retour, url_for('documents.documents_liste'))
     if not get_document(id_document):
         abort(404)
     try:
@@ -1370,7 +1372,7 @@ def documents_supprimer(id_document):
             return _documents_verification('supprimer', id_document)
         logging.critical(f"Erreur inattendue archivage document : {e}", exc_info=True)
         flash("Opération impossible. Veuillez réessayer.", 'danger')
-    return redirect(retour or url_for('documents.documents_liste'))
+    return rediriger_localement(retour, url_for('documents.documents_liste'))
 
 @bp.route('/documents/<id_document>/desarchiver', methods=['POST'])
 def documents_desarchiver(id_document):
@@ -1391,7 +1393,7 @@ def documents_desarchiver(id_document):
                     continue
             if not fallback_dl:
                 fallback_dl = '/documents'
-        return redirect(fallback_dl)
+        return rediriger_localement(fallback_dl, url_for('documents.documents_liste'))
     doc = get_document(id_document)
     if not doc:
         abort(404)
@@ -1412,7 +1414,7 @@ def documents_desarchiver(id_document):
             return refus_carte_interne(f'document:desarchiver:{id_document}', _documents_action('desarchiver', id_document), 'Ce document n’est pas archivé.')
         flash(f"Ce document n'est pas archive (statut actuel : {statut_courant or 'inconnu'}).",
               'warning')
-        return redirect(retour)
+        return rediriger_localement(retour, url_for('documents.documents_liste', archives=1))
     try:
         execute(
             "UPDATE documents SET statut='Valide', date_archive=NULL "
@@ -1434,7 +1436,7 @@ def documents_desarchiver(id_document):
         logging.critical("Erreur desarchivage document %s : %s",
                          id_document, e, exc_info=True)
         flash("Operation impossible. Veuillez reessayer.", 'danger')
-    return redirect(retour)
+    return rediriger_localement(retour, url_for('documents.documents_liste', archives=1))
 
 @bp.route('/documents/<id_document>/telecharger')
 def documents_telecharger(id_document):
@@ -1510,7 +1512,7 @@ def documents_rattacher_locataire(id_document):
         if est_carte_interne():
             return refus_carte_interne(f'document:rattacher_locataire:{id_document}', _documents_action('rattacher_locataire', id_document), 'Aucun locataire sélectionné.')
         flash("Aucun locataire sélectionné.", 'danger')
-        return redirect(retour), 400
+        return rediriger_localement(retour, url_for('documents.documents_liste')), 400
     doc = get_document(id_document)
     if not doc:
         abort(404)
@@ -1522,7 +1524,7 @@ def documents_rattacher_locataire(id_document):
         if est_carte_interne():
             return refus_carte_interne(f'document:rattacher_locataire:{id_document}', _documents_action('rattacher_locataire', id_document), 'Locataire introuvable.')
         flash("Locataire introuvable.", 'danger')
-        return redirect(retour), 400
+        return rediriger_localement(retour, url_for('documents.documents_liste')), 400
 
     biens_du_document = {b['id_bien'] for b in get_biens_par_document(id_document)}
     if biens_du_document and locataire.get('id_bien_affecte') not in biens_du_document:
@@ -1533,15 +1535,16 @@ def documents_rattacher_locataire(id_document):
             "Rattachement refusé.",
             'danger'
         )
-        return redirect(retour), 400
+        return rediriger_localement(retour, url_for('documents.documents_liste')), 400
     try:
         valider_liaison_document_locataire(id_document, id_locataire)
         valider_document_bail_unique_locataire(id_document, id_locataire, type_document=doc.get('type_document'), statut=doc.get('statut'), archive=doc.get('archive') or 0)
     except ValueError as exc:
+        texte_refus = message_pour_utilisateur(exc)
         if est_carte_interne():
-            return refus_carte_interne(f'document:rattacher_locataire:{id_document}', _documents_action('rattacher_locataire', id_document), str(exc))
-        flash(str(exc), 'danger')
-        return redirect(retour), 400
+            return refus_carte_interne(f'document:rattacher_locataire:{id_document}', _documents_action('rattacher_locataire', id_document), texte_refus)
+        flash(texte_refus, 'danger')
+        return rediriger_localement(retour, url_for('documents.documents_liste')), 400
     try:
         lier_document_a_locataire(id_document, id_locataire)
         enregistrer_action(
@@ -1557,7 +1560,7 @@ def documents_rattacher_locataire(id_document):
         logging.critical("Erreur rattachement locataire %s / %s : %s",
                          id_document, id_locataire, e, exc_info=True)
         flash("Opération impossible. Veuillez réessayer.", 'danger')
-    return redirect(retour)
+    return rediriger_localement(retour, url_for('documents.documents_liste'))
 
 @bp.route('/documents/<id_document>/delier_locataire', methods=['POST'])
 def documents_delier_locataire(id_document):
@@ -1568,7 +1571,7 @@ def documents_delier_locataire(id_document):
         if est_carte_interne():
             return refus_carte_interne(f'document:delier_locataire:{id_document}', _documents_action('delier_locataire', id_document), 'Aucun locataire sélectionné.')
         flash("Aucun locataire sélectionné.", 'danger')
-        return redirect(retour), 400
+        return rediriger_localement(retour, url_for('documents.documents_liste')), 400
     doc = get_document(id_document)
     if not doc:
         abort(404)
@@ -1586,7 +1589,7 @@ def documents_delier_locataire(id_document):
         logging.critical("Erreur déliaison locataire %s / %s : %s",
                          id_document, id_locataire, e, exc_info=True)
         flash("Opération impossible. Veuillez réessayer.", 'danger')
-    return redirect(retour)
+    return rediriger_localement(retour, url_for('documents.documents_liste'))
 
 @bp.route('/documents/archivage')
 def documents_archivage():
@@ -1695,7 +1698,7 @@ def documents_archiver_prudent(id_document):
         logging.critical("Erreur archivage prudent doc %s : %s", id_document, exc, exc_info=True)
         flash("Opération impossible. Veuillez réessayer.", 'danger')
     if retour:
-        return redirect(retour)
+        return rediriger_localement(retour, url_for('documents.documents_archivage'))
     for endpoint in ('documents.documents_archivage', 'documents_archivage'):
         try:
             return redirect(url_for(endpoint))
@@ -1726,7 +1729,7 @@ def documents_desarchiver_prudent(id_document):
         logging.critical("Erreur desarchivage prudent doc %s : %s", id_document, exc, exc_info=True)
         flash("Opération impossible. Veuillez réessayer.", 'danger')
     if retour:
-        return redirect(retour)
+        return rediriger_localement(retour, url_for('documents.documents_liste'))
     return redirect('/documents')
 
 @bp.route('/documents/archiver_multiple', methods=['POST'])
@@ -1754,7 +1757,7 @@ def documents_archiver_multiple():
                                ip_source=request.remote_addr)
         if interne_natif:
             flash(f'{nb} document(s) archivé(s).', 'success')
-            return redirect(_documents_retour(request.form.get('retour'), _documents_action('archivage')))
+            return rediriger_localement(_documents_retour(request.form.get('retour'), _documents_action('archivage')), url_for('documents.documents_archivage'))
         return jsonify({'archive': nb})
     except Exception as exc:
         if interne_natif:
@@ -1775,7 +1778,7 @@ def documents_definir_annee(id_document):
         if est_carte_interne():
             return refus_carte_interne(f'document:definir_annee:{id_document}', _documents_action('definir_annee', id_document), 'Année invalide. Saisissez une valeur entre 1990 et 2099.')
         flash("Année invalide. Saisissez une valeur entre 1990 et 2099.", 'warning')
-        return redirect(retour or '/documents/sans_date')
+        return rediriger_localement(retour or '/documents/sans_date', url_for('documents.documents_sans_date'))
     try:
         modifie = definir_annee_document(id_document, annee)
         if modifie:
@@ -1790,7 +1793,7 @@ def documents_definir_annee(id_document):
             return _documents_verification('definir_annee', id_document)
         logging.critical("Erreur définition année doc %s : %s", id_document, exc, exc_info=True)
         flash("Opération impossible. Veuillez réessayer.", 'danger')
-    return redirect(retour or '/documents/sans_date')
+    return rediriger_localement(retour or '/documents/sans_date', url_for('documents.documents_sans_date'))
 
 from routes import documents_import  # noqa: E402,F401
 

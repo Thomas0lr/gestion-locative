@@ -1,5 +1,6 @@
 """Documentation retirée de la version publique."""
 import hashlib
+import hmac
 import json
 import os
 import shutil
@@ -104,6 +105,19 @@ def _document_references(conn, root, confined=False):
 def creer_ensemble(destination, secret_key=None):
     """Documentation retirée de la version publique."""
     root = Path(core.BASE_DIR).resolve()
+    if secret_key:
+
+        fichier_cle = root / '.secret_key'
+        texte_cle = None
+        if fichier_cle.is_file() and not fichier_cle.is_symlink():
+            try:
+                texte_cle = fichier_cle.read_text(encoding='utf8').strip()
+            except (OSError, UnicodeError):
+                texte_cle = None
+        if texte_cle is None or not hmac.compare_digest(texte_cle.encode('utf8'), str(secret_key).encode('utf8')):
+            raise ValueError("La clé de signature des documents en service n'est pas celle enregistrée avec le logiciel : "
+                             "l'ensemble est refusé, aucun fichier n'a été créé. Retirez la variable d'environnement "
+                             "FLASK_SECRET_KEY, relancez le logiciel, puis recommencez la sauvegarde.")
     destination = Path(destination).resolve()
     destination.mkdir(parents=True, exist_ok=True)
     archive = None
@@ -137,12 +151,8 @@ def creer_ensemble(destination, secret_key=None):
                     if _hash(target) != expected:
                         raise ValueError('Une piece a change pendant la copie ; recommencez apres sa fermeture.')
                     mapping[raw] = rel.as_posix()
-                if secret_key:
-
-                    (payload / '.secret_key').write_text(str(secret_key), encoding='utf8')
-                elif not (payload / '.secret_key').exists():
-                    if not secret_key:
-                        raise ValueError('Cle de session necessaire absente : ensemble refuse.')
+                if not (payload / '.secret_key').exists():
+                    raise ValueError('Cle de session necessaire absente : ensemble refuse.')
                 with closing(sqlite3.connect(db_copy)) as target:
                     for table, column, rowid, path in refs:
                         quoted = '"' + table.replace('"', '""') + '"'
@@ -184,10 +194,21 @@ def creer_ensemble(destination, secret_key=None):
             finally:
                 lock.rollback()
 
+def _racine_restauration():
+    """Documentation retirée de la version publique."""
+    return os.path.realpath(Path.home())
+
+def _nouveau_dossier_autorise(destination):
+    """Documentation retirée de la version publique."""
+    cible = os.path.realpath(os.fspath(destination))
+    if not cible.startswith(_racine_restauration().rstrip(os.sep) + os.sep):
+        raise ValueError("Choisissez le nouveau dossier dans votre dossier personnel. Aucun dossier n'a été créé.")
+    return Path(cible)
+
 def restaurer_ensemble(archive, destination):
     """Documentation retirée de la version publique."""
     source = Path(core.BASE_DIR).resolve()
-    destination = Path(destination).resolve()
+    destination = _nouveau_dossier_autorise(destination)
     if destination.exists() or not destination.parent.is_dir():
         raise ValueError('Choisissez un nouveau dossier dans un emplacement existant ; aucun dossier existant ne sera remplace.')
     with REQUEST_LOCK, espace_temporaire(destination.parent, 'restauration_') as temporary:

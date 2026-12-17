@@ -6,6 +6,8 @@ Rendu du partiel avec des données fictives en mémoire : aucune base.
 from bs4 import BeautifulSoup
 from flask import render_template
 
+from tests import aides_html
+
 def _entite(ids, nom, revenus, depenses, biens=1, baux=1):
     return {'id_societe': ids, 'nom': nom, 'forme': 'SCI', 'total_revenus_centimes': revenus,
             'total_depenses_centimes': depenses, 'solde_centimes': revenus - depenses,
@@ -68,7 +70,7 @@ def test_montants_de_synthese_arrondis_a_l_euro_avec_le_montant_exact_au_survol(
     if not node:
         pytest.skip('Node indisponible')
     base = (Path(__file__).resolve().parents[1] / 'templates' / 'base.html').read_text(encoding='utf-8')
-    script = next(s for s in re.findall(r'<script>(.*?)</script>', base, re.S) if 'gl-montants-arrondis' in s)
+    script = next(s for attributs, s in aides_html.scripts(base) if not attributs and 'gl-montants-arrondis' in s)
     cas = {'112 235,29 €': '112 235 €', '-3 757,19 €': '-3 757 €', '0,50 €': '1 €',
            '2 499,49 €': '2 499 €', '999 999,50 €': '1 000 000 €',
            'Personne physique': 'Personne physique', '12': '12', '45,30 %': '45,30 %'}

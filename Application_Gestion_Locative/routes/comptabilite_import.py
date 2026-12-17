@@ -1,6 +1,7 @@
 """Documentation retirée de la version publique."""
 import calendar
 import hashlib
+import os
 import re
 import tempfile
 import time
@@ -103,6 +104,14 @@ def import_balance():
     if etape == 'enregistrer' and not octets:
         jeton = request.form.get('jeton', '')
         chemin = dossier / (jeton + '.bin') if re.fullmatch(r'[0-9a-f]{64}', jeton) else None
+
+        if chemin is not None:
+            racine = os.path.realpath(dossier)
+            cible = os.path.realpath(chemin)
+            if cible.startswith(racine + os.sep):
+                chemin = Path(cible)
+            else:
+                chemin = None
         if chemin is None or not chemin.is_file():
             if chemin is not None:
                 with get_db_context() as conn:

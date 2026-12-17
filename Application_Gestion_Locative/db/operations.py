@@ -1741,11 +1741,24 @@ def archiver_locataire(id_locataire, forcer=False):
     except Exception as exc:  # pragma: no cover - defensif
         return False, f"Erreur inattendue lors de l'archivage : {exc}"
 
+_REQUETES_RESTAURATION = {
+    ('societes', 'id_societe'): "UPDATE societes SET archive=0, date_archive='' WHERE id_societe=?",
+    ('biens', 'id_bien'): "UPDATE biens SET archive=0, date_archive='' WHERE id_bien=?",
+    ('locataires', 'id_locataire'): "UPDATE locataires SET archive=0, date_archive='' WHERE id_locataire=?",
+    ('travaux', 'id_travaux'): "UPDATE travaux SET archive=0, date_archive='' WHERE id_travaux=?",
+    ('sinistres', 'id_sinistre'): "UPDATE sinistres SET archive=0, date_archive='' WHERE id_sinistre=?",
+    ('depenses', 'id_depense'): "UPDATE depenses SET archive=0, date_archive='' WHERE id_depense=?",
+    ('artisans', 'id_artisan'): "UPDATE artisans SET archive=0, date_archive='' WHERE id_artisan=?",
+    ('documents', 'id_document'): "UPDATE documents SET archive=0, date_archive='' WHERE id_document=?",
+}
+
 def restaurer_entite(table, colonne_pk, id_entite, conn=None):
     """Documentation retirée de la version publique."""
     _validate_identifier(table)
     _validate_identifier(colonne_pk)
-    requete = f"UPDATE {table} SET archive=0, date_archive='' WHERE {colonne_pk}=?"
+    requete = _REQUETES_RESTAURATION.get((table, colonne_pk))
+    if requete is None:
+        raise ValueError("Table non restaurable")
     if conn is not None:
         conn.execute(requete, (id_entite,))
         return

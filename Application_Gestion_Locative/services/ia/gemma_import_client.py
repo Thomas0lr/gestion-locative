@@ -31,6 +31,27 @@ except ImportError:  # pragma: no cover — fallback defensif
     lire_modele_selectionne = None  # type: ignore[assignment]
     OLLAMA_BASE_URL = 'http://127.0.0.1:11434'
 
+MESSAGE_FICHIER_INTROUVABLE = "Fichier introuvable."
+MESSAGE_PREPARATION_IMPOSSIBLE = (
+    "Impossible de preparer le fichier pour l'analyse ; le detail est dans le journal."
+)
+MESSAGE_APPEL_OLLAMA = "Erreur lors de l'appel Ollama ; le detail est dans le journal."
+MESSAGE_APPEL_OLLAMA_TEXTE = (
+    "Erreur lors de l'appel Ollama (texte-only) ; le detail est dans le journal."
+)
+
+MESSAGE_OLLAMA_EPUISE = (
+    "Ollama indisponible apres plusieurs tentatives : verifiez qu'il est lance, "
+    "puis reessayez ou utilisez le mode de saisie manuelle."
+)
+
+def _texte_erreur_appel_ollama(exc: BaseException, texte_fixe: str) -> str:
+    """Documentation retirée de la version publique."""
+    logging.warning("Import IA : appel Ollama en echec", exc_info=exc)
+    if 'ollama indisponible' in str(exc).lower():
+        return MESSAGE_OLLAMA_EPUISE
+    return texte_fixe
+
 TIMEOUT_EXTRACTION_IMPORT = 120
 
 _EXTENSIONS_IMAGE_SUPPORTEES = {'.jpg', '.jpeg', '.png', '.webp'}
@@ -1957,7 +1978,7 @@ def analyser_document_extraction_pure(
 
     if not chemin_fichier or not os.path.isfile(chemin_fichier):
         return _resultat_extraction_pure_erreur(
-            f"Fichier introuvable : {chemin_fichier!r}",
+            MESSAGE_FICHIER_INTROUVABLE,
             t_debut, type_document_selectionne, type_resolu, timeout,
             timeout_depasse=False,
         )
@@ -2002,9 +2023,10 @@ def analyser_document_extraction_pure(
                 chemin_fichier,
                 image_scale=image_scale_modele,
             )
-    except Exception as exc:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
+        logging.warning("Extraction pure : preparation du fichier impossible", exc_info=True)
         return _resultat_extraction_pure_erreur(
-            f"Impossible de preparer le fichier : {exc}",
+            MESSAGE_PREPARATION_IMPOSSIBLE,
             t_debut, type_document_selectionne, type_resolu, timeout,
             timeout_depasse=False, runtime='ollama', modele=modele_utilise,
         )
@@ -2087,7 +2109,7 @@ def analyser_document_extraction_pure(
             }
 
         return _resultat_extraction_pure_erreur(
-            f"Erreur lors de l'appel Ollama : {exc}",
+            _texte_erreur_appel_ollama(exc, MESSAGE_APPEL_OLLAMA),
             t_debut, type_document_selectionne, type_resolu, timeout,
             timeout_depasse=False, runtime='ollama', modele=modele_utilise,
         )
@@ -2400,7 +2422,7 @@ def analyser_document_extraction_pure_texte(
                 'timeout_configure_s': timeout,
             }
         return _resultat_extraction_pure_erreur(
-            f"Erreur lors de l'appel Ollama (texte-only) : {exc}",
+            _texte_erreur_appel_ollama(exc, MESSAGE_APPEL_OLLAMA_TEXTE),
             t_debut, type_document_selectionne, type_resolu, timeout,
             timeout_depasse=False, runtime='ollama', modele=modele_utilise,
         )
@@ -2734,9 +2756,7 @@ def analyser_document(
         )
 
     if not chemin_fichier or not os.path.isfile(chemin_fichier):
-        return _resultat_erreur(
-            f"Fichier introuvable : {chemin_fichier!r}", t_debut
-        )
+        return _resultat_erreur(MESSAGE_FICHIER_INTROUVABLE, t_debut)
 
     modeles = _detecter_ollama()
     if not modeles:
@@ -2814,9 +2834,10 @@ def analyser_document(
                 chemin_fichier,
                 image_scale=image_scale_modele,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
+            logging.warning("analyser_document : preparation du fichier impossible", exc_info=True)
             return _resultat_erreur(
-                f"Impossible de preparer le fichier pour l'analyse : {exc}",
+                MESSAGE_PREPARATION_IMPOSSIBLE,
                 t_debut,
                 runtime='ollama',
                 modele=modele,
@@ -2879,7 +2900,7 @@ def analyser_document(
         )
     except Exception as exc:  # noqa: BLE001
         return _resultat_erreur(
-            f"Erreur lors de l'appel Ollama : {exc}",
+            _texte_erreur_appel_ollama(exc, MESSAGE_APPEL_OLLAMA),
             t_debut,
             runtime='ollama',
             modele=modele,

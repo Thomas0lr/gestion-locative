@@ -17,6 +17,7 @@ from db.choix_formulaire import (
 from db.core import get_db_context
 from db.fiscal.synthese_2044 import travaux_sans_date_paiement
 from db.travaux_paiement import valider_date_paiement, DatePaiementInvalide
+from services.refus_metier import message_pour_utilisateur
 from services.navigation_unifiee import est_navigation_unifiee, reponse_navigation, destination_navigation
 from services.carte_interne import est_carte_interne, refus_carte_interne, verification_carte_interne
 import os, re, logging, sqlite3
@@ -204,11 +205,12 @@ def travaux_ajouter():
             valider_montant_saisi(f.get('montant_ht'), "Montant HT")
             date_paiement = valider_date_paiement(f.get('date_paiement'))
         except (MontantInvalideError, DatePaiementInvalide) as exc:
+            texte_refus = message_pour_utilisateur(exc)
             if est_navigation_unifiee():
-                return reponse_navigation('refus', messages=[str(exc)])
+                return reponse_navigation('refus', messages=[texte_refus])
             if est_carte_interne():
-                return refus_carte_interne(_cle_fiche(), _action_fiche(), str(exc))
-            flash(str(exc), 'danger')
+                return refus_carte_interne(_cle_fiche(), _action_fiche(), texte_refus)
+            flash(texte_refus, 'danger')
             return _rendre('travaux_form.html', travail=dict(request.form),
                                    biens=biens, action='Ajouter')
 
@@ -273,11 +275,12 @@ def travaux_modifier(id_travaux):
             date_paiement = ((travail.get('date_paiement') or '') if liees
                              else valider_date_paiement(f.get('date_paiement')))
         except (MontantInvalideError, DatePaiementInvalide) as exc:
+            texte_refus = message_pour_utilisateur(exc)
             if est_navigation_unifiee():
-                return reponse_navigation('refus', messages=[str(exc)])
+                return reponse_navigation('refus', messages=[texte_refus])
             if est_carte_interne():
-                return refus_carte_interne(_cle_fiche(), _action_fiche(), str(exc))
-            flash(str(exc), 'danger')
+                return refus_carte_interne(_cle_fiche(), _action_fiche(), texte_refus)
+            flash(texte_refus, 'danger')
             return _rendre('travaux_form.html', travail={**dict(request.form), "id_travaux": id_travaux},
                                    biens=biens, action='Modifier')
 

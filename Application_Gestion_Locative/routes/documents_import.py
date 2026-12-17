@@ -21,6 +21,11 @@ from routes.documents import (
     bp, _nb_imports_auto_non_revus, _chemin_est_autorise, _mimetype_depuis_nom,
 )
 
+MESSAGE_ANALYSE_INTERNE = "Erreur interne lors de l'analyse ; le detail est dans le journal."
+MESSAGE_ANALYSE_INTERNE_EXTRACTION = (
+    "Erreur interne lors de l'analyse (extraction pure) ; le detail est dans le journal."
+)
+
 def _contexte_import(origine, source, bien='', locataire=''):
     """Documentation retirée de la version publique."""
     requetes = {
@@ -561,11 +566,18 @@ def documents_importer_analyser():
         demande['id_document'] = id_document
         session['import_demande_' + g.import_jeton] = demande
     chemin_absolu = _chemin_stockage_import(annee_probable, id_document, extension)
+
+    racine_stockage = os.path.realpath(UPLOAD_DIR)
+    cible_stockage = os.path.realpath(chemin_absolu)
+    if not cible_stockage.startswith(racine_stockage + os.sep):
+        logging.critical("Import IA : chemin de stockage hors du dossier autorise, refuse.")
+        flash("Impossible d'enregistrer le fichier sur le disque.", 'danger')
+        return _verification_import_analyse("Le stockage du fichier a échoué ; aucun fichier n'a été écrit.")
     if demande:
         demande['chemin_absolu'] = chemin_absolu
         session['import_demande_' + g.import_jeton] = demande
     try:
-        with open(chemin_absolu, 'wb') as fp:
+        with open(cible_stockage, 'wb') as fp:
             fp.write(contenu)
     except OSError as exc:
         logging.critical("Import IA : ecriture fichier impossible : %s", exc, exc_info=True)
@@ -726,7 +738,7 @@ def documents_importer_analyser():
                 )
 
                 try:
-                    os.remove(chemin_absolu)
+                    os.remove(cible_stockage)
                 except OSError:
                     pass
                 return _retour_formulaire()
@@ -757,12 +769,12 @@ def documents_importer_analyser():
                 'done_reason': resultat_pur.get('done_reason'),
             }
         except Exception as exc:  # noqa: BLE001
-            logging.warning(
-                "Import IA : echec extraction pure : %s", exc, exc_info=True,
-            )
+
+            from services.ia.gemma_import_client import _texte_erreur_appel_ollama  # noqa: PLC0415
+            logging.warning("Import IA : echec extraction pure", exc_info=True)
             resultat_ia = {
                 'statut': 'erreur',
-                'erreur': f"Erreur interne lors de l'analyse (extraction pure) : {exc}",
+                'erreur': _texte_erreur_appel_ollama(exc, MESSAGE_ANALYSE_INTERNE_EXTRACTION),
                 'donnees': {},
                 'extraction_pure': True,
             }
@@ -783,10 +795,12 @@ def documents_importer_analyser():
             else:
                 resultat_ia = analyser_document(chemin_absolu)
         except Exception as exc:  # noqa: BLE001
-            logging.warning("Import IA : echec analyse Gemma : %s", exc, exc_info=True)
+
+            from services.ia.gemma_import_client import _texte_erreur_appel_ollama  # noqa: PLC0415
+            logging.warning("Import IA : echec analyse Gemma", exc_info=True)
             resultat_ia = {
                 'statut': 'erreur',
-                'erreur': f"Erreur interne lors de l'analyse : {exc}",
+                'erreur': _texte_erreur_appel_ollama(exc, MESSAGE_ANALYSE_INTERNE),
                 'donnees': {},
             }
 
@@ -821,7 +835,7 @@ def documents_importer_analyser():
         )
 
         try:
-            os.remove(chemin_absolu)
+            os.remove(cible_stockage)
         except OSError:
             pass
         return _retour_formulaire()
@@ -1471,8 +1485,16 @@ def _executer_ecriture_document_import(
             nouveau_chemin = _chemin_stockage_import(
                 annee_document, payload['id_document'], payload['extension']
             )
-            if os.path.exists(chemin_absolu) and nouveau_chemin != chemin_absolu:
-                os.replace(chemin_absolu, nouveau_chemin)
+
+            racine_stockage = os.path.realpath(UPLOAD_DIR)
+            source_deplacement = os.path.realpath(chemin_absolu)
+            if not source_deplacement.startswith(racine_stockage + os.sep):
+                raise OSError("chemin source hors du dossier autorise")
+            destination_deplacement = os.path.realpath(nouveau_chemin)
+            if not destination_deplacement.startswith(racine_stockage + os.sep):
+                raise OSError("chemin de destination hors du dossier autorise")
+            if os.path.exists(source_deplacement) and nouveau_chemin != chemin_absolu:
+                os.replace(source_deplacement, destination_deplacement)
                 chemin_absolu = nouveau_chemin
 
                 payload['chemin_absolu'] = chemin_absolu

@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from helpers_flash import flash_db_error
 from services.navigation_unifiee import est_navigation_unifiee, reponse_navigation, destination_navigation
 from services.carte_interne import est_carte_interne, refus_carte_interne, verification_carte_interne
+from services.refus_metier import RefusMetier, message_pour_utilisateur
 
 from db.choix_formulaire import (
     ChoixRefuse, resoudre_choix, construire_choix, nul_conserve, liste_entites, libelle_lien_actuel, LISTES_SINISTRES,
@@ -30,7 +31,7 @@ def _valider_saisie_sinistre(formulaire):
         valider_montant_saisi(valeur, libelle)
 
         if valeur and valeur.strip() and float(valeur) < 0:
-            raise ValueError(f'{libelle} ne peut pas être négatif.')
+            raise RefusMetier(f'{libelle} ne peut pas être négatif.')
     for champ, libelle in (('date_sinistre', 'Date du sinistre'),
                            ('date_declaration', 'Date de déclaration'),
                            ('date_cloture', 'Date de clôture')):
@@ -41,7 +42,7 @@ def _valider_saisie_sinistre(formulaire):
                     raise ValueError
                 date.fromisoformat(valeur)
             except ValueError:
-                raise ValueError(f'{libelle} doit être une date valide au format AAAA-MM-JJ.') from None
+                raise RefusMetier(f'{libelle} doit être une date valide au format AAAA-MM-JJ.') from None
 
 def _filtres_retour():
     return {k: request.args[k] for k in ('q', 'page', 'bien', 'societe', 'statut') if request.args.get(k)}
@@ -168,11 +169,12 @@ def sinistres_ajouter():
         try:
             _valider_saisie_sinistre(f)
         except ValueError as exc:
+            texte_refus = message_pour_utilisateur(exc)
             if est_navigation_unifiee():
-                return reponse_navigation('refus', messages=[str(exc)])
+                return reponse_navigation('refus', messages=[texte_refus])
             if est_carte_interne():
-                return refus_carte_interne(_cle_fiche(), _action_fiche(), str(exc))
-            flash(str(exc), 'danger')
+                return refus_carte_interne(_cle_fiche(), _action_fiche(), texte_refus)
+            flash(texte_refus, 'danger')
             return _rendre('sinistres_form.html',
                                    sinistre=dict(request.form), biens=biens, action='Ajouter',
                                    natures=NATURES_SINISTRE, statuts=STATUTS_SINISTRE,
@@ -249,11 +251,12 @@ def sinistres_modifier(id_sinistre):
         try:
             _valider_saisie_sinistre(f)
         except ValueError as exc:
+            texte_refus = message_pour_utilisateur(exc)
             if est_navigation_unifiee():
-                return reponse_navigation('refus', messages=[str(exc)])
+                return reponse_navigation('refus', messages=[texte_refus])
             if est_carte_interne():
-                return refus_carte_interne(_cle_fiche(), _action_fiche(), str(exc))
-            flash(str(exc), 'danger')
+                return refus_carte_interne(_cle_fiche(), _action_fiche(), texte_refus)
+            flash(texte_refus, 'danger')
             return _rendre('sinistres_form.html',
                                    sinistre={**dict(request.form), "id_sinistre": id_sinistre}, biens=biens, action='Modifier',
                                    natures=NATURES_SINISTRE, statuts=STATUTS_SINISTRE,

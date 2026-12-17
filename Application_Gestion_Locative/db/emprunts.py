@@ -85,7 +85,7 @@ def montant_saisi_en_centimes(texte):
     propre = propre.strip()
     if propre in ('-', '–', '—'):
         return 0
-    if not re.fullmatch(r'[+-]?[\d.,]*\d[\d.,]*', propre):
+    if not re.fullmatch(r'[+-]?[\d.,]+', propre) or not any(c.isdigit() for c in propre):
         return None
     corps = propre.lstrip('+-')
     if len(re.findall(r'[.,]', corps)) == 1 and re.search(r'[.,]\d{3,}$', corps):

@@ -116,6 +116,9 @@ def test_saved_favourites_reappear_in_new_menu_after_dom_ready(app_test):
     nav = NavigationHTML(html)
     brut = re.search(r'<script id="navigation-unifiee-data" type="application/json">(.*?)</script>', html, re.S).group(1)
     script = (Path(__file__).resolve().parent.parent / 'static' / 'js' / 'navigation_unifiee.js').read_text(encoding='utf-8')
+
+    base = (Path(__file__).resolve().parent.parent / 'templates' / 'base.html').read_text(encoding='utf-8')
+    script = re.search(r'function adresseLocaleSure\(url\) \{.*?\n    \}', base, re.S).group(0) + '\n' + script
     saved = list(reversed(list(_chemins_historiques(app_test))))
     program = r"""
 const vm = require('node:vm');

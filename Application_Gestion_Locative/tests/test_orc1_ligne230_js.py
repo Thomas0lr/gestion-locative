@@ -7,6 +7,7 @@ import subprocess
 
 import pytest
 
+from tests import aides_html
 from tests.test_orc1_ligne230 import ID_LOCATAIRE, ANNEE_REG, LIGNES_POST, _donnees, _regul_base
 
 HARNAIS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'orc1c_js_form_harness.js')
@@ -17,7 +18,7 @@ T, A, H = 'Travaux agrandissement Zeta', 'Ascenseur Zeta', 'Honoraires syndic Ze
 ND, DED = 'non_deductible', 'deductible'
 
 def _scripts(html):
-    return [s for s in re.findall(r'<script\b(?![^>]*\bsrc=)[^>]*>(.*?)</script>', html, flags=re.S) if s.strip()]
+    return [s for attributs, s in aides_html.scripts(html) if 'src' not in attributs and s.strip()]
 
 def _pages(app_test, db_test):
     """Documentation retirée de la version publique."""

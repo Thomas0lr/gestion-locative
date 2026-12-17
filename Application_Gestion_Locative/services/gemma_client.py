@@ -649,10 +649,11 @@ class GemmaClient:
             images_b64, texte_natif, nb_pages = _pdf_vers_donnees_multimodales(
                 chemin_pdf
             )
-        except Exception as exc:  # noqa: BLE001
-            logging.warning("Gemma extract : conversion PDF echouee : %s", exc)
+        except Exception:  # noqa: BLE001
+
+            logging.warning("Gemma extract : conversion PDF echouee", exc_info=True)
             return self._resultat_erreur(
-                f"Conversion PDF impossible : {exc}", t_debut=t_debut
+                "Conversion PDF impossible ; le détail est dans le journal.", t_debut=t_debut
             )
 
         if not images_b64:
@@ -693,9 +694,11 @@ class GemmaClient:
                 t_debut=t_debut,
                 nb_pages=nb_pages,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception:  # noqa: BLE001
+
+            logging.warning("Gemma extract : erreur du moteur %s", runtime, exc_info=True)
             return self._resultat_erreur(
-                f"Erreur runtime {runtime} : {exc}",
+                f"Erreur du moteur {runtime} ; le détail est dans le journal.",
                 t_debut=t_debut,
                 nb_pages=nb_pages,
             )

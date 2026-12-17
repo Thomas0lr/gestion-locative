@@ -35,7 +35,7 @@ from db.nature_travaux import (
 from services.ecart_pret_depose import instantane_societe, messages as messages_ecart_depose
 from helpers import montant_fr
 
-from services.navigation_unifiee import destination_navigation, est_navigation_unifiee, reponse_navigation, signer_retour
+from services.navigation_unifiee import destination_navigation, est_navigation_unifiee, reponse_navigation, rediriger_localement, signer_retour
 
 def render_operations(template, **contexte):
     """Documentation retirée de la version publique."""
@@ -1386,13 +1386,13 @@ def piece_operation_deposer(type_entite, id_entite):
         abort(404, description="Opération introuvable : aucune pièce enregistrée.")
     except po.DepotRefuse as exc:
         flash(f"Pièce non enregistrée : {exc}", 'warning')
-        return redirect(destination_navigation(defaut))
+        return rediriger_localement(destination_navigation(defaut), url_for('depenses.depenses_liste'))
     except Exception:
         logging.exception("Dépôt de pièce à vérifier (%s %s)", type_entite, id_entite)
         flash("Le dépôt de la pièce a échoué ; rien n'a été enregistré. Vous pouvez réessayer.", 'danger')
-        return redirect(destination_navigation(defaut))
+        return rediriger_localement(destination_navigation(defaut), url_for('depenses.depenses_liste'))
     flash('Pièce enregistrée.', 'success')
-    return redirect(destination_navigation(defaut))
+    return rediriger_localement(destination_navigation(defaut), url_for('depenses.depenses_liste'))
 
 @bp.route('/pieces/<id_document>')
 def piece_operation_lire(id_document):
@@ -1416,4 +1416,4 @@ def piece_operation_retirer(id_document):
         flash('Pièce retirée de la liste (le fichier est conservé).', 'success')
     else:
         flash('Pièce introuvable ou déjà retirée.', 'warning')
-    return redirect(destination_navigation(defaut))
+    return rediriger_localement(destination_navigation(defaut), url_for('depenses.depenses_liste'))

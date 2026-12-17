@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests import aides_html
+
 @pytest.fixture
 def db_import(db_test):
     """Documentation retirée de la version publique."""
@@ -85,9 +87,9 @@ def png_bytes_valide():
 def _blanchir(contenu):
     """Documentation retirée de la version publique."""
     import re
-    for motif in (r'\{#.*?#\}', r'<!--.*?-->', r'<script\b.*?</script>'):
-        contenu = re.sub(motif, lambda m: ' ' * len(m.group(0)), contenu, flags=re.S)
-    return contenu
+    contenu = re.sub(r'\{#.*?#\}', lambda m: ' ' * len(m.group(0)), contenu, flags=re.S)
+    return aides_html.sans_elements(contenu, ('script',), commentaires=True,
+                                    remplacement=lambda bloc: ' ' * len(bloc))
 
 def _fin_du_div_ouvert_par(contenu, balise_ouvrante):
     """Documentation retirée de la version publique."""

@@ -653,6 +653,7 @@ def _poids_des_lignes(entete, lignes):
     """Documentation retirée de la version publique."""
     from helpers import euros_to_cents_ou_none
     from db.repartition import RepartitionRefusee, poids_depuis_saisie, pourcentage_vers_dix_mille
+    from services.refus_metier import message_pour_utilisateur
     cle = entete['cle']
     valeurs = []
     for l in lignes:
@@ -665,7 +666,7 @@ def _poids_des_lignes(entete, lignes):
             try:
                 valeurs.append(pourcentage_vers_dix_mille(l['valeur']))
             except RepartitionRefusee as exc:
-                _refus(f"Ligne {l['n']} : {exc}")
+                _refus(f"Ligne {l['n']} : {message_pour_utilisateur(exc)}")
         elif cle == 'parts_egales':
             valeurs.append(1)
         elif cle == 'tantiemes':
@@ -683,7 +684,7 @@ def _poids_des_lignes(entete, lignes):
     try:
         return poids_depuis_saisie(cle, valeurs)
     except RepartitionRefusee as exc:
-        _refus(str(exc))
+        _refus(message_pour_utilisateur(exc))
 
 def _pourcent_texte(poids_dix_mille):
     """Documentation retirée de la version publique."""

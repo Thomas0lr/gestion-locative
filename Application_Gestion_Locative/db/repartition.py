@@ -3,8 +3,9 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from fractions import Fraction
 
 from db.factures_reparties import CLES_ADMISES
+from services.refus_metier import RefusMetier
 
-class RepartitionRefusee(ValueError):
+class RepartitionRefusee(RefusMetier):
     """Documentation retirée de la version publique."""
 
 def _euros(centimes):

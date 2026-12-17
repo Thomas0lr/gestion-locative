@@ -9,10 +9,8 @@
 
   function escapeHtml(value) {
     return String(value == null ? "" : value)
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;");
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function bandeauAnomalieBien(b) {
@@ -702,7 +700,7 @@
     const labelBiens = nbBiensHorsSuivi > 0
       ? nbBiensVisibles + " (" + nbBiensHorsSuivi + " hors suivi locatif)"
       : String(nbBiensVisibles);
-    html += row("Biens", labelBiens);
+    html += row("Biens", escapeHtml(labelBiens));
     html += row(
       "Loyers " + (s.annee_reference || "") + " encaissés (direct)",
       escapeHtml(formatMontant(s.loyers_directs_encaisses_cents))
@@ -712,7 +710,7 @@
       escapeHtml(formatMontant(s.net_gestion_deleguee_cents))
     );
 
-    html += row("Impayés " + (s.annee_reference || "") + " (loyers directs)", String(s.nb_impayes_annee || 0));
+    html += row("Impayés " + (s.annee_reference || "") + " (loyers directs)", escapeHtml(String(s.nb_impayes_annee || 0)));
 
     const directes = Array.isArray(s.actions_directes) ? s.actions_directes : [];
     const totales = Array.isArray(s.actions) ? s.actions : [];
@@ -749,7 +747,7 @@
     }
     html += row("Type de lot", escapeHtml(b.type_lot || "—"));
 
-    html += row("Surface", Number(b.surface_m2 || 0) + " m²");
+    html += row("Surface", escapeHtml(Number(b.surface_m2 || 0) + " m²"));
     html += row("Occupation", escapeHtml(libelleOccupation(b.statut_occupation)));
     html += row(
       "Gestion",
@@ -757,8 +755,8 @@
         ? "Déléguée" + (b.gestionnaire_nom ? " — " + escapeHtml(b.gestionnaire_nom) : "")
         : "Directe"
     );
-    html += row("Documents", String(b.nb_documents || 0));
-    html += row("Flux", String(b.nb_flux || 0));
+    html += row("Documents", escapeHtml(String(b.nb_documents || 0)));
+    html += row("Flux", escapeHtml(String(b.nb_flux || 0)));
 
     if (dossiersActifs(b).length > 1) {
       html += dossiersMultiplesHtml(b);
@@ -771,7 +769,7 @@
       html += loyerRows(l);
       html += row("Dépôt de garantie", escapeHtml(formatMontant(l.depot_garantie_cents)));
       html += row("Flux " + (payload.annee_reference || ""), l.flux_a_jour ? STATUTS_FLUX_SOLDES_LABEL : STATUTS_FLUX_NON_LABEL);
-      html += row("Documents locataire", String(l.nb_documents || 0));
+      html += row("Documents locataire", escapeHtml(String(l.nb_documents || 0)));
     } else if (b.dernier_occupant_sorti) {
       html +=
         '<div class="mt-3 small text-muted">Dernier occupant : ' +
@@ -799,11 +797,11 @@
     detailType.textContent = "Locataire";
     let html = "";
     html += row("Bien", escapeHtml(l.adresse_complete || l.id_bien));
-    html += row("Bail", formatDateFr(l.date_entree_bail) + " → " + formatDateFr(l.date_expiration_bail));
+    html += row("Bail", escapeHtml(formatDateFr(l.date_entree_bail) + " → " + formatDateFr(l.date_expiration_bail)));
     html += loyerRows(l);
     html += row("Dépôt de garantie", escapeHtml(formatMontant(l.depot_garantie_cents)));
     html += row("Flux " + (payload.annee_reference || ""), l.flux_a_jour ? STATUTS_FLUX_SOLDES_LABEL : STATUTS_FLUX_NON_LABEL);
-    html += row("Documents", String(l.nb_documents || 0));
+    html += row("Documents", escapeHtml(String(l.nb_documents || 0)));
     detailBody.innerHTML = html + ecrireDestinations(destinationsRowHtml(l, urlDom, "Ouvrir la fiche locataire"));
   }
 
@@ -951,7 +949,7 @@
     }
     html += row("Type de lot", escapeHtml(b.type_lot || "—"));
 
-    html += row("Surface", Number(b.surface_m2 || 0) + " m²");
+    html += row("Surface", escapeHtml(Number(b.surface_m2 || 0) + " m²"));
     html += row("Occupation", escapeHtml(libelleOccupation(b.statut_occupation)));
     html += row(
       "Gestion",

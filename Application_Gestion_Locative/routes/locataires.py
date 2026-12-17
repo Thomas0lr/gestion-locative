@@ -31,7 +31,7 @@ A_RENSEIGNER_LOCATAIRE = ('statut_locataire', 'type_charges', 'garant_type', 'in
                           'periodicite_revision')
 from routes._patrimoine_contextuel import resultat_a_verifier
 from helpers import paginer, safe_int, safe_float, save_uploaded_file, allowed_file, log_action, euros_to_cents, cents_to_euros
-from helpers import chemin_fichier_servable
+from helpers import chemin_fichier_servable, chemin_document_confine
 from db.loyers import deduire_trimestre_irl, recaler_chaine_locataire
 from db.point_de_reprise import (valider_mois_reprise, reprise_a_confirmer, etat_reprise_saisie, phrase_ecart,
                                  ecrire_reprise, date_reprise_fr, veille_reprise_fr, refus_reprise_regime)
@@ -396,7 +396,12 @@ def _sauvegarder_documents_locataire(id_locataire):
                 continue
             try:
                 safe_name = secure_filename(original_name)
-                folder = os.path.join(UPLOAD_DIR, 'docs_locataire', str(id_locataire), cat)
+
+                try:
+                    folder = chemin_document_confine(os.path.join('docs_locataire', str(id_locataire), cat), UPLOAD_DIR)
+                except ValueError:
+                    bilan['refuses'].append({'nom': original_name, 'motif': 'Dossier documentaire non autorisé.'})
+                    continue
                 os.makedirs(folder, exist_ok=True)
                 dest = os.path.join(folder, safe_name)
                 if os.path.exists(dest):

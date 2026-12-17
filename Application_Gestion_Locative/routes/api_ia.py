@@ -1,7 +1,11 @@
 """Documentation retirée de la version publique."""
 from __future__ import annotations
 
+import logging
+
 from flask import Blueprint, jsonify
+
+from services.refus_metier import MESSAGE_IA_INDISPONIBLE
 
 bp = Blueprint('api_ia', __name__)
 
@@ -11,13 +15,14 @@ def ia_statut() -> tuple:
     try:
         from services.bootstrap_ollama import get_etat_bootstrap
         etat = get_etat_bootstrap()
-    except Exception as exc:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
+        logging.warning("Etat IA indisponible (lecture de l'etat du bootstrap)", exc_info=True)
         etat = {
             'statut': 'inconnu',
             'modele_actif': None,
             'modele_cible': None,
             'progression_pct': None,
-            'message': f"Etat IA indisponible : {exc}",
+            'message': MESSAGE_IA_INDISPONIBLE,
         }
 
     reponse = {
