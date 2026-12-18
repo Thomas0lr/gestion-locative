@@ -56,6 +56,7 @@ from db.documents import (
 from services.dossier_legal import construire_dossier_legal_minimum
 from services.controle_relationnel_documents import construire_controle_relationnel_locataire
 from services.navigation_unifiee import destination_navigation, reponse_navigation
+from services.refus_metier import message_pour_utilisateur
 import os, re, logging, sqlite3, io
 
 def _trimestres_reference(contexte):
@@ -392,7 +393,7 @@ def _sauvegarder_documents_locataire(id_locataire):
                 valider_document_bail_unique_locataire(
                     id_document, id_locataire, type_document=type_document, statut='Valide')
             except ValueError as erreur:
-                bilan['refuses'].append({'nom': original_name, 'motif': str(erreur)})
+                bilan['refuses'].append({'nom': original_name, 'motif': message_pour_utilisateur(erreur)})
                 continue
             try:
                 safe_name = secure_filename(original_name)
@@ -432,7 +433,7 @@ def _sauvegarder_documents_locataire(id_locataire):
                     id_locataire, cat, original_name, erreur, exc_info=True,
                 )
 
-                motif = str(erreur) if isinstance(erreur, ValueError) else (
+                motif = message_pour_utilisateur(erreur) if isinstance(erreur, ValueError) else (
                     "Erreur technique pendant l'enregistrement ; vérifiez la présence de la pièce et ses liens.")
                 bilan['a_verifier'].append({'nom': original_name, 'motif': motif})
             else:

@@ -7,6 +7,10 @@ import sqlite3
 
 from db.core import fetchall, fetchone, get_db_context
 from db.plancher import annee_plancher
+from services.refus_metier import RefusMetier
+
+class RefusExercice(RefusMetier):
+    """Documentation retirée de la version publique."""
 
 STATUTS_EXERCICE = {"ouvert", "clos", "a_verifier"}
 
@@ -348,7 +352,7 @@ def _valider_date_iso(value: str, champ: str) -> None:
     try:
         datetime.strptime(value, "%Y-%m-%d")
     except (TypeError, ValueError) as exc:
-        raise ValueError(f"{champ} doit etre une date ISO YYYY-MM-DD") from exc
+        raise RefusExercice(f"{champ} doit etre une date ISO YYYY-MM-DD") from exc
 
 def detecter_chevauchements_exercice(
     id_societe: str,
@@ -422,27 +426,27 @@ def valider_exercice_comptable(
 ) -> list[dict]:
     """Documentation retirée de la version publique."""
     if not id_societe:
-        raise ValueError("id_societe obligatoire")
+        raise RefusExercice("id_societe obligatoire")
     _valider_date_iso(date_debut, "date_debut")
     _valider_date_iso(date_fin, "date_fin")
     if date_debut > date_fin:
-        raise ValueError("date_debut doit etre inferieure ou egale a date_fin")
+        raise RefusExercice("date_debut doit etre inferieure ou egale a date_fin")
     if statut not in STATUTS_EXERCICE:
-        raise ValueError("statut exercice invalide")
+        raise RefusExercice("statut exercice invalide")
     if statut == "clos":
         refus_cloture = _refus_cloture_sans_enregistrement(id_societe, id_exercice_exclu)
         if refus_cloture:
-            raise ValueError(refus_cloture)
+            raise RefusExercice(refus_cloture)
     if statut == "a_verifier":
         return []
     contradiction = _contradiction_avec_la_cloture(id_societe, date_fin)
     if contradiction:
-        raise ValueError(contradiction)
+        raise RefusExercice(contradiction)
     chevauchements = detecter_chevauchements_exercice(
         id_societe, date_debut, date_fin, id_exercice_exclu,
     )
     if chevauchements:
-        raise ValueError("exercice comptable chevauchant")
+        raise RefusExercice("exercice comptable chevauchant")
     return chevauchements
 
 def modifier_exercice_comptable(
@@ -457,9 +461,9 @@ def modifier_exercice_comptable(
     id_societe = (id_societe or "").strip()
     id_exercice = (id_exercice or "").strip()
     if not id_societe:
-        raise ValueError("id_societe obligatoire")
+        raise RefusExercice("id_societe obligatoire")
     if not id_exercice:
-        raise ValueError("id_exercice obligatoire")
+        raise RefusExercice("id_exercice obligatoire")
 
     statut_val = (statut or "").strip()
     regime_val = (regime_fiscal or "").strip()
@@ -483,7 +487,7 @@ def modifier_exercice_comptable(
             (id_exercice, id_societe),
         ).fetchone()
         if not exercice:
-            raise ValueError("exercice introuvable pour cette societe")
+            raise RefusExercice("exercice introuvable pour cette societe")
 
         try:
             conn.execute(
@@ -509,7 +513,7 @@ def modifier_exercice_comptable(
         except sqlite3.IntegrityError as exc:
 
             if str(exc).startswith("Exercice comptable :"):
-                raise ValueError(str(exc)) from exc
+                raise RefusExercice(str(exc)) from exc
             raise
 
         from db.retours_restauration import reevaluer_a_verifier

@@ -34,6 +34,7 @@ from db.core import get_db_context
 from db.operations import liens_ligne_releve, points_a_verifier_banque
 from markupsafe import Markup, escape
 from services.navigation_unifiee import est_navigation_unifiee, reponse_navigation
+from services.refus_metier import message_pour_utilisateur
 
 
 def _vc05_refus(message, suffixe=''):
@@ -771,8 +772,8 @@ def rapprochement_matcher(id_ligne):
                   "montant appelé de ce loyer.", 'warning')
     except RefusRapprochementManuel as exc:
         if est_carte_interne():
-            return _vc05_refus(str(exc))
-        flash(str(exc),'warning')
+            return _vc05_refus(message_pour_utilisateur(exc))
+        flash(message_pour_utilisateur(exc),'warning')
         return reponse_navigation('refus') or redirect(retour)
     except Exception as exc:
         logging.error("Résultat rapprochement manuel à vérifier %s : %s",id_ligne,exc,exc_info=True)

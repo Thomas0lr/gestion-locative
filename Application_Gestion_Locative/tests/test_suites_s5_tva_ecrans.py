@@ -50,6 +50,7 @@ def page(app_test, url, statut=200):
 
 def liens(html_page):
     """Documentation retirée de la version publique."""
+    html_page = re.sub(r'<template\b.*?</template>', '', html_page, flags=re.S)
     return [(html.unescape(h), re.sub(r'<[^>]+>', '', t).strip())
             for h, t in re.findall(r'<a\b[^>]*\bhref="([^"]*)"[^>]*>(.*?)</a>', html_page, re.S)]
 

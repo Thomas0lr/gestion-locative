@@ -253,14 +253,17 @@ def test_carte_interne_requete_de_cadre_hostile_ne_donne_pas_de_location_sans_ho
     vus = []
     origine_url_interne = carte_interne.url_interne
 
+    from flask import request as requete_flask
+
     def espion(brut, contexte):
         resultat = origine_url_interne(brut, contexte)
-        vus.append((brut, resultat))
+        vus.append((brut, resultat, requete_flask.url))
         return resultat
     monkeypatch.setattr(carte_interne, 'url_interne', espion)
     reponse = app_test.get(chemin, headers={'Sec-Fetch-Dest': 'iframe', 'Referer': ORIGINE + '/biens?carte_interne=1'})
-    assert vus and 'exemple.org' in vus[0][0], vus
-    assert all(resultat is None or _adresse_locale_sure(resultat) for _, resultat in vus), vus
+
+    assert vus and vus[0][0] == vus[0][2], vus
+    assert all(resultat is None or _adresse_locale_sure(resultat) for _, resultat, _ in vus), vus
     if 'Location' in reponse.headers:
         assert _adresse_locale_sure(_location_entiere(reponse)), reponse.headers['Location']
 

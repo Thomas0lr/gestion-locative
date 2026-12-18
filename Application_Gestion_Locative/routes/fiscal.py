@@ -1389,8 +1389,8 @@ def fiscal_2072_constat_valider(id_societe):
                             notes=(request.form.get('notes') or '').strip())
     except ConstatInvalide as exc:
         if est_carte_interne() or est_navigation_unifiee():
-            return _vc05_refus(str(exc))
-        flash(str(exc), "danger")
+            return _vc05_refus(message_pour_utilisateur(exc))
+        flash(message_pour_utilisateur(exc), "danger")
         return _rendre_page_2072(id_societe, soc, societes, annee_int, saisie_constat=saisie)
     except Exception as exc:
         logging.error("Constat de charges non récupérées à vérifier : %s", exc, exc_info=True)
@@ -1438,8 +1438,8 @@ def fiscal_2072_fonds_travaux(id_societe):
             annees = enregistrer_parts_fonds_travaux(conn, id_societe, annee_int, saisies)
     except PartFondsInvalide as exc:
         if est_carte_interne() or est_navigation_unifiee():
-            return _vc05_refus(str(exc))
-        flash(str(exc), "danger")
+            return _vc05_refus(message_pour_utilisateur(exc))
+        flash(message_pour_utilisateur(exc), "danger")
         return _rendre_page_2072(id_societe, soc, societes, annee_int, saisie_fonds=saisie_fonds)
     except Exception as exc:
         logging.error("Part du fonds de travaux à vérifier : %s", exc, exc_info=True)
@@ -1491,8 +1491,8 @@ def fiscal_2072_fonds_travaux_depose(id_societe):
                 note=note, fonds_vu=fonds_vu, fonds_courant=base['fonds'], brut_courant=base['brut'])
     except ReponseFondsInvalide as exc:
         if est_carte_interne() or est_navigation_unifiee():
-            return _vc05_refus(str(exc))
-        flash(str(exc), "danger")
+            return _vc05_refus(message_pour_utilisateur(exc))
+        flash(message_pour_utilisateur(exc), "danger")
         return _rendre_page_2072(id_societe, soc, societes, annee_int, saisie_reponse={'note': note})
     except Exception as exc:
         logging.error("Réponse sur le fonds de travaux de la déclaration déposée à vérifier : %s", exc, exc_info=True)
@@ -1513,8 +1513,8 @@ def fiscal_2072_constat_retirer(id_societe, id_constat):
         annee_int = retirer_constat(id_societe, id_constat)
     except ConstatInvalide as exc:
         if est_carte_interne() or est_navigation_unifiee():
-            return _vc05_refus(str(exc))
-        flash(str(exc), "warning")
+            return _vc05_refus(message_pour_utilisateur(exc))
+        flash(message_pour_utilisateur(exc), "warning")
         return redirect(url_for('fiscal.fiscal_2072', id_societe=id_societe))
     except Exception as exc:
         logging.error("Retrait de constat à vérifier : %s", exc, exc_info=True)

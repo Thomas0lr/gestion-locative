@@ -449,7 +449,7 @@ def test_p9_texte_le_suffixe_ne_reprend_pas_le_nom_envoye():
     arbre = ast.parse(source)
     fonction = next(n for n in ast.walk(arbre) if isinstance(n, ast.FunctionDef) and n.name == 'ocr_analyser')
     texte = ast.get_source_segment(source, fonction)
-    assert 'suffixe = f".{ext}"' in texte
+    assert 'suffixe = _SUFFIXES_OCR.get(ext)' in texte
     assert '_{safe_name}' not in texte
 
 @pytest.fixture
@@ -556,15 +556,16 @@ def test_j2_menus_espaces_ne_pose_pas_href_non_local(tmp_path):
     """Documentation retirée de la version publique."""
     groupes = [{'id': 'g1', 'titre': 'Biens', 'liens': [
         {'id': 'l1', 'url': 'javascript:alert(1)', 'libelle': 'Lien piege'},
-        {'id': 'l2', 'url': '/biens', 'libelle': 'Lien local'}]}]
+        {'id': 'l2', 'url': 'javascript:alert(3)', 'libelle': 'Lien local'}]}]
     menus = {'rubriques': {'g1': [['Rubrique', ['l1', 'l2']]]}, 'fonctions': {'g1': 'javascript:alert(2)'}}
+    modeles = [{'groupe': 'g1', 'lien': 'l2', 'libelle': 'Lien local', 'href': '/biens'}]
     cas = {'scenario': 'menus', 'tete': _tete_base(), 'script': _lire('static/js/menus_espaces.js'), 'barre': True,
-           'titre_onglet': 'Biens',
+           'titre_onglet': 'Biens', 'modeles': modeles,
            'elements': {'navigation-unifiee-data': json.dumps(groupes), 'navigation-menus-data': json.dumps(menus)}}
     liens = _node(cas, tmp_path)['liens']
     assert liens['Lien local'] == '/biens'
-    assert liens['Lien piege'] is None
-    assert liens['Toutes les fonctions de Biens'] is None
+    assert 'Lien piege' not in liens
+    assert 'Toutes les fonctions de Biens' not in liens
 
 @sans_node
 def test_j3_vue_ensemble_ne_remplace_pas_vers_un_noeud_non_local(tmp_path):
@@ -591,10 +592,10 @@ def test_j5_navigation_unifiee_garde_dans_la_fonction_du_puits():
     source = _lire('static/js/navigation_unifiee.js')
     debut = source.index('function afficherFavoris()')
     fonction = source[debut:source.index('window.navToggleFav', debut)]
-    lignes = [ligne for ligne in fonction.splitlines() if 'a.href' in ligne]
-    assert len(lignes) == 1
-    assert 'adresseLocaleSure(item.url)' in lignes[0]
-    assert lignes[0].index('adresseLocaleSure(item.url)') < lignes[0].index('a.href')
+    assert 'cloneNode(true)' in fonction
+    assert 'a.href' not in fonction
+    assert '.url' not in fonction
+    assert re.search(r"setAttribute\(\s*['\"]href['\"]", fonction) is None
 
 def test_ordre_de_chargement_script_de_tete_avant_les_trois_scripts():
     """Documentation retirée de la version publique."""

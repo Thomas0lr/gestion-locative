@@ -1498,6 +1498,17 @@ def backup_restaurer_effacer_erreur():
                 url_for('parametres.backup'))
         raise
 
+_SUFFIXES_OCR = {
+    'pdf': '.pdf',
+    'png': '.png',
+    'jpg': '.jpg',
+    'jpeg': '.jpeg',
+    'tiff': '.tiff',
+    'tif': '.tif',
+    'bmp': '.bmp',
+    'webp': '.webp',
+}
+
 @bp.route('/ocr', methods=['GET', 'POST'])
 def ocr_analyser():
     from ocr_service import analyser_document, extraire_donnees_structurees
@@ -1520,7 +1531,7 @@ def ocr_analyser():
                 erreur = f"Format non supporté ({ext}). Utilisez PDF, PNG, JPG, TIFF."
             else:
 
-                suffixe = f".{ext}"
+                suffixe = _SUFFIXES_OCR.get(ext)
                 tmp = tempfile.NamedTemporaryFile(
                     delete=False,
                     dir=OCR_UPLOAD_DIR,

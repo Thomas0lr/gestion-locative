@@ -6,6 +6,7 @@ from urllib.parse import quote
 
 from db.biens_prets_gratuits import intervalles_de_l_annee, lire_prets_gratuits
 from db.core import fetchall, fetchone, get_db_context
+from services.refus_metier import RefusMetier
 
 MIGRATION_ID = '20261022_constats_charges_non_recuperees'
 
@@ -34,7 +35,7 @@ CODES_POINTS = (CODE_DEPART_A_VALIDER, CODE_VACANCE_A_VALIDER, CODE_BAIL_NON_SAI
 
 LIBELLE_RECUPERABLES_NEUTRES = 'Charges récupérables payées pour le compte des locataires'
 
-class ConstatInvalide(ValueError):
+class ConstatInvalide(RefusMetier):
     """Documentation retirée de la version publique."""
 
 def migrer_constats_charges(conn):

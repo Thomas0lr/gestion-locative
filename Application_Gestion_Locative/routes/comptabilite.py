@@ -47,7 +47,7 @@ from services.regles_pre_comptabilite import (
 
 from services.navigation_unifiee import est_navigation_unifiee, reponse_navigation, destination_navigation
 from services.carte_interne import est_carte_interne, refus_carte_interne, verification_carte_interne
-from services.refus_metier import MESSAGE_ERREUR_INTERNE
+from services.refus_metier import MESSAGE_ERREUR_INTERNE, message_pour_utilisateur
 
 bp = Blueprint('comptabilite', __name__)
 
@@ -722,7 +722,7 @@ def socle_modifier_exercice(id_societe, id_exercice):
             valider_exercice_comptable(id_societe=id_societe,date_debut=date_debut,date_fin=date_fin,
                                       statut=statut,id_exercice_exclu=id_exercice)
         except ValueError as exc:
-            return _vc05_refus(str(exc))
+            return _vc05_refus(message_pour_utilisateur(exc))
         if not fetchone("SELECT id_exercice FROM exercices_comptables WHERE id_exercice=? AND id_societe=? AND COALESCE(archive,0)=0",(id_exercice,id_societe)):
             return _vc05_refus("Exercice introuvable pour cette société.")
     try:
@@ -740,7 +740,7 @@ def socle_modifier_exercice(id_societe, id_exercice):
         )
     except ValueError as exc:
 
-        flash(str(exc), "danger")
+        flash(message_pour_utilisateur(exc), "danger")
         return redirect(retour)
     except Exception as exc:
         logging.error("Modification d'exercice à vérifier : %s",exc,exc_info=True)

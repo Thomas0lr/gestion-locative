@@ -11,6 +11,7 @@ from db.ventilation_loyers import (sql_appel_propre, sql_flux_vivant, sql_flux_d
 from db.garde_gestes import garde_du_loyer
 from db.point_de_reprise import mois_avant_reprise, reprise_du_locataire, verifier_paiement_flux, refus_paiement_flux
 from services.delais_regularisation import actualiser_delai_decompte
+from services.refus_metier import RefusMetier
 from db.migration_nature_fiscale import DEDUCTIBLE
 from db.quittances_presentation import numero_affiche_flux
 
@@ -4049,7 +4050,7 @@ def recaler_encaisse_sur_paiements(id_transaction, reponses=None):
         resultat.textes_declarations = garde.textes
         return resultat
 
-class RefusRapprochementManuel(ValueError):
+class RefusRapprochementManuel(RefusMetier):
     """Documentation retirée de la version publique."""
 
 def _detail_marquer_paye_seul(conn, id_transaction, flux):

@@ -7,13 +7,25 @@
   var groupes, menus;
   try { groupes = JSON.parse(brutGroupes.textContent); menus = JSON.parse(brutMenus.textContent); } catch (e) { return; }
 
-  var lien = function (l, classe) {
-    var a = document.createElement('a');
-    if (adresseLocaleSure(l.url)) a.href = l.url;   
-    a.textContent = l.libelle;
-    if (classe) a.className = classe;
-    if (l.precision) a.title = l.precision;
-    return a;
+  var modeles = document.getElementById('navigation-liens-modeles');
+  var contenu = modeles && modeles.content ? modeles.content : null;
+  var modelesLiens = contenu ? Array.prototype.slice.call(contenu.querySelectorAll('a[data-un-lien]')) : [];
+  var modelesFonctions = contenu ? Array.prototype.slice.call(contenu.querySelectorAll('a[data-un-fonctions]')) : [];
+  var cloner = function (candidats, convient, classe) {
+    for (var i = 0; i < candidats.length; i++) {
+      if (convient(candidats[i].dataset)) {
+        var a = candidats[i].cloneNode(true);
+        if (classe) a.classList.add(classe);
+        return a;
+      }
+    }
+    return null;
+  };
+  var lien = function (groupeId, lienId) {
+    return cloner(modelesLiens, function (d) { return d.unGroupe === groupeId && d.unLien === lienId; });
+  };
+  var lienFonctions = function (groupeId, classe) {
+    return cloner(modelesFonctions, function (d) { return d.unGroupe === groupeId && d.unFonctions === groupeId; }, classe);
   };
 
   var onglets = barre.querySelectorAll(':scope > a:not(.un-gerer)');
@@ -34,16 +46,18 @@
       titre.className = 'un-menu-titre';
       titre.textContent = rubrique[0];
       bloc.appendChild(titre);
-      rubrique[1].forEach(function (cle) { if (index[cle]) bloc.appendChild(lien(index[cle])); });
+      rubrique[1].forEach(function (cle) {
+        if (!index[cle]) return;
+        var a = lien(groupe.id, index[cle].id);
+        if (a) bloc.appendChild(a);
+      });
       if (bloc.children.length > 1) colonnes.appendChild(bloc);
     });
 
     if (!colonnes.children.length) return;
     menu.appendChild(colonnes);
-    if (menus.fonctions[groupe.id]) {
-      var tout = lien({ url: menus.fonctions[groupe.id], libelle: 'Toutes les fonctions de ' + groupe.titre }, 'un-menu-tout');
-      menu.appendChild(tout);
-    }
+    var tout = lienFonctions(groupe.id, 'un-menu-tout');
+    if (tout) menu.appendChild(tout);
 
     var cadre = document.createElement('div');
     cadre.className = 'un-onglet';

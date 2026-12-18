@@ -27,7 +27,8 @@ ANCIENS = [
 ]
 
 def _texte_visible(page):
-    page = re.sub(r"<(script|style)\b.*?</\1>", " ", page, flags=re.S)
+
+    page = re.sub(r"<(script|style|template)\b.*?</\1>", " ", page, flags=re.S)
     return re.sub(r"[ \t\r\n]+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page))).strip()
 
 def _sans_ancien(texte):

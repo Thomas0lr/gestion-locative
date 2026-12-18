@@ -171,16 +171,16 @@
     if (!sortieConfirmee && Array.from(suivis).some(([f,s]) => f.isConnected && (s.pending || modifie(f,s)))) { event.preventDefault(); event.returnValue = ''; }
   });
 
-  const source = document.getElementById('navigation-unifiee-data');
-  if (source) {
-    const groupes = JSON.parse(source.textContent), liens = groupes.flatMap(g => g.liens);
+  const modeles = document.getElementById('navigation-liens-modeles');
+  if (modeles && modeles.content) {
+    const liensModeles = Array.from(modeles.content.querySelectorAll('a[data-un-lien]'));
     let favoris;
     try { favoris = JSON.parse(localStorage.getItem('navFavs')); } catch (_) {}
     if (!Array.isArray(favoris)) favoris = ['locataires','flux','quittances','revision'];
     function afficherFavoris() {
       const nav = document.getElementById('un-favoris-liens'); if (!nav) return;
       nav.replaceChildren();
-      favoris.forEach(id => { const item = liens.find(l => l.id === id); if (!item) return; const a=document.createElement('a');if(adresseLocaleSure(item.url))a.href=item.url;a.textContent=item.libelle;nav.appendChild(a); });
+      favoris.forEach(id => { const modele = liensModeles.find(m => m.dataset.unLien === id); if (!modele) return; const a=modele.cloneNode(true);a.removeAttribute('title');nav.appendChild(a); });
       if (!nav.childElementCount) nav.textContent='Ajoutez des favoris depuis les espaces.';
       document.querySelectorAll('[data-un-favori]').forEach(b => { const present=favoris.includes(b.dataset.unFavori);b.textContent=present?'★':'☆';b.setAttribute('aria-pressed',String(present)); });
     }

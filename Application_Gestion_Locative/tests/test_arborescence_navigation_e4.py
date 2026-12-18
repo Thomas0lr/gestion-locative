@@ -1,4 +1,5 @@
 """Documentation retirée de la version publique."""
+from html import unescape
 from urllib.parse import parse_qs, urlsplit
 import json
 import re
@@ -119,6 +120,14 @@ def test_saved_favourites_reappear_in_new_menu_after_dom_ready(app_test):
 
     base = (Path(__file__).resolve().parent.parent / 'templates' / 'base.html').read_text(encoding='utf-8')
     script = re.search(r'function adresseLocaleSure\(url\) \{.*?\n    \}', base, re.S).group(0) + '\n' + script
+
+    bloc = re.search(r'<template id="navigation-liens-modeles">(.*?)</template>', html, re.S)
+    assert bloc, 'modèle de liens absent de la page rendue'
+    modeles = []
+    for attributs in re.findall(r'<a\b([^>]*)>', bloc.group(1)):
+        valeurs = {nom: unescape(valeur) for nom, valeur in re.findall(r'([\w-]+)="([^"]*)"', attributs)}
+        if 'data-un-lien' in valeurs:
+            modeles.append({'groupe': valeurs['data-un-groupe'], 'lien': valeurs['data-un-lien'], 'href': valeurs['href']})
     saved = list(reversed(list(_chemins_historiques(app_test))))
     program = r"""
 const vm = require('node:vm');
@@ -128,13 +137,19 @@ function el() {
   return {children: [], className: '', dataset: {}, classList: {add(){}, remove(){}, toggle(){}, contains(){return false;}},
     appendChild(child) {this.children.push(child);}, replaceChildren() {this.children = [];},
     get childElementCount() {return this.children.length;}, set textContent(v) {this.texte = v;},
-    setAttribute() {}};
+    setAttribute() {}, removeAttribute() {}};
+}
+function modele(m) {
+  const e = el(); e.dataset = {unGroupe: m.groupe, unLien: m.lien}; e.href = m.href;
+  e.cloneNode = function () { const c = el(); c.href = e.href; return c; };
+  return e;
 }
 const liste = el();
 const document = {
   body: {classList: {contains() {return false;}}}, baseURI: 'http://localhost/cartographie-patrimoine',
   getElementById(id) {
     if (id === 'navigation-unifiee-data') return {textContent: data.catalogue};
+    if (id === 'navigation-liens-modeles') return {content: {querySelectorAll() {return data.modeles.map(modele);}}};
     if (id === 'un-favoris-liens') return liste;
     return null;
   },
@@ -145,7 +160,7 @@ vm.runInNewContext(data.script, {document, window, URL, location: {origin: 'http
   localStorage: {getItem(k) {return store[k] || null;}, setItem(k, v) {store[k] = v;}}});
 process.stdout.write(JSON.stringify({affiches: liste.children.map(a => a.href), saved: JSON.parse(store.navFavs)}));
 """
-    result = subprocess.run([node, '-e', program], input=json.dumps(dict(script=script, saved=saved, catalogue=brut)),
+    result = subprocess.run([node, '-e', program], input=json.dumps(dict(script=script, saved=saved, catalogue=brut, modeles=modeles)),
                             text=True, capture_output=True, check=False)
     assert result.returncode == 0, result.stderr
     rendered = json.loads(result.stdout)

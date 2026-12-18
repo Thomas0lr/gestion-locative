@@ -14,17 +14,49 @@ function creerElement(balise) {
     textContent: '',
     title: '',
     parentNode: { insertBefore() {} },
-    classList: { add() {}, remove() {} },
+    dataset: {},
+    classList: { add(nom) { element.className = (element.className ? element.className + ' ' : '') + nom; }, remove() {} },
     appendChild(enfant) { this.children.push(enfant); return enfant; },
     prepend() {},
     insertBefore() {},
     setAttribute() {},
+    removeAttribute() {},
     addEventListener() {},
     contains() { return false; },
     focus() {},
     querySelectorAll() { return []; },
+
+    cloneNode() {
+      const copie = creerElement(this.tagName);
+      copie.textContent = this.textContent;
+      copie.title = this.title;
+      copie.dataset = Object.assign({}, this.dataset);
+      if (Object.prototype.hasOwnProperty.call(this, 'href')) copie.href = this.href;
+      crees.push(copie);
+      return copie;
+    },
   };
   return element;
+}
+
+function creerModeles(modeles) {
+  const elements = modeles.map((m) => {
+    const a = creerElement('a');
+    a.textContent = m.libelle || '';
+    if (m.href !== undefined) a.href = m.href;
+    if (m.fonctions !== undefined) { a.dataset = { unGroupe: m.groupe, unFonctions: m.fonctions }; }
+    else { a.dataset = { unGroupe: m.groupe, unLien: m.lien }; }
+    return a;
+  });
+  return {
+    content: {
+      querySelectorAll(selecteur) {
+        if (selecteur.indexOf('data-un-fonctions') !== -1) return elements.filter((e) => e.dataset.unFonctions !== undefined);
+        if (selecteur.indexOf('data-un-lien') !== -1) return elements.filter((e) => e.dataset.unLien !== undefined);
+        return elements;
+      },
+    },
+  };
 }
 
 const crees = [];
@@ -34,6 +66,7 @@ const remplacements = [];
 const document = {
   documentElement: creerElement('html'),
   getElementById(id) {
+    if (id === 'navigation-liens-modeles') return cas.modeles ? creerModeles(cas.modeles) : null;
     if (cas.elements && cas.elements[id]) return { textContent: cas.elements[id] };
     return cas.valeur === undefined ? null : { value: cas.valeur };
   },
@@ -56,6 +89,7 @@ const contexte = vm.createContext({
   location: {
     hash: cas.hash || '',
     href: 'http://localhost/page',
+    origin: 'http://localhost',
     pathname: cas.pathname || '/page',
     replace(adresse) { remplacements.push(adresse); },
   },

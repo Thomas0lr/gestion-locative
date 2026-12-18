@@ -2,6 +2,8 @@
 import json
 from datetime import datetime
 
+from services.refus_metier import RefusMetier
+
 MIGRATION_ID = '20261116_ir1_fonds_travaux'
 
 DDL_TABLE_REPONSES = """CREATE TABLE IF NOT EXISTS fonds_travaux_229_deposee (
@@ -80,7 +82,7 @@ def migrer_ir1_fonds_travaux(conn):
         raise
     conn.execute("RELEASE fonds_travaux_229_index")
 
-class PartFondsInvalide(ValueError):
+class PartFondsInvalide(RefusMetier):
     """Documentation retirée de la version publique."""
 
 def valider_part_fonds(texte, montant_centimes):
@@ -168,7 +170,7 @@ def enregistrer_parts_fonds_travaux(conn, id_societe, annee, saisies, maintenant
         annees.add(int(str(ligne['date_depense'])[:4]))
     return sorted(annees)
 
-class ReponseFondsInvalide(ValueError):
+class ReponseFondsInvalide(RefusMetier):
     """Documentation retirée de la version publique."""
 
 def signature_depot(nature, depots):

@@ -162,11 +162,23 @@ _MAGIC_BYTES_PAR_EXT = {
 
 _TAILLE_MAX_IMPORT = 20 * 1024 * 1024
 
-def _extension_normalisee(nom_fichier: str) -> str:
+_EXTENSIONS_IMPORT = {
+    '.pdf': '.pdf',
+    '.jpg': '.jpg',
+    '.jpeg': '.jpeg',
+    '.png': '.png',
+    '.webp': '.webp',
+}
+
+def _extension_affichee(nom_fichier: str) -> str:
     """Documentation retirée de la version publique."""
     if not nom_fichier or '.' not in nom_fichier:
         return ''
     return '.' + nom_fichier.rsplit('.', 1)[1].lower()
+
+def _extension_normalisee(nom_fichier: str) -> str:
+    """Documentation retirée de la version publique."""
+    return _EXTENSIONS_IMPORT.get(_extension_affichee(nom_fichier), '')
 
 def _verifier_fichier_importable(contenu: bytes, nom_fichier: str) -> tuple[bool, str]:
     """Documentation retirée de la version publique."""
@@ -179,8 +191,9 @@ def _verifier_fichier_importable(contenu: bytes, nom_fichier: str) -> tuple[bool
         )
     extension = _extension_normalisee(nom_fichier)
     if extension not in _MAGIC_BYTES_PAR_EXT:
+        extension_refusee = _extension_affichee(nom_fichier)
         return False, (
-            f"Extension non autorisee : {extension or '(aucune)'}. "
+            f"Extension non autorisee : {extension_refusee or '(aucune)'}. "
             "Attendu : PDF, JPG, JPEG, PNG, WEBP."
         )
     signatures = _MAGIC_BYTES_PAR_EXT[extension]
@@ -652,7 +665,7 @@ def documents_importer_analyser():
             from services.scan_detector import (  # noqa: PLC0415
                 analyser_extractibilite_pdf,
             )
-            scan_info = analyser_extractibilite_pdf(chemin_absolu)
+            scan_info = analyser_extractibilite_pdf(cible_stockage)
         except Exception as exc_scan:  # noqa: BLE001
             logging.info(
                 "Import IA : detection scan impossible, fallback multimodal "
@@ -670,7 +683,7 @@ def documents_importer_analyser():
                 from services.ocr_cascade import (  # noqa: PLC0415
                     transcrire_pdf_via_nanonets,
                 )
-                cascade_meta = transcrire_pdf_via_nanonets(chemin_absolu)
+                cascade_meta = transcrire_pdf_via_nanonets(cible_stockage)
                 if cascade_meta.get('statut') == 'ok':
                     cascade_markdown = cascade_meta.get('markdown') or ''
                     pipeline_utilise = 'ocr_cascade'
@@ -713,21 +726,21 @@ def documents_importer_analyser():
                     pipeline_utilise = 'multimodal_direct'
                     cascade_markdown = None
                     resultat_pur = analyser_document_extraction_pure(
-                        chemin_absolu,
+                        cible_stockage,
                         type_document_selectionne,
                         timeout=TIMEOUT_EXTRACTION_PURE_DEFAUT,
                     )
             else:
                 try:
                     resultat_pur = analyser_document_extraction_pure(
-                        chemin_absolu,
+                        cible_stockage,
                         type_document_selectionne,
                         timeout=TIMEOUT_EXTRACTION_PURE_DEFAUT,
                     )
                 except TypeError:
 
                     resultat_pur = analyser_document_extraction_pure(
-                        chemin_absolu, type_document_selectionne,
+                        cible_stockage, type_document_selectionne,
                     )
 
             if resultat_pur.get('timeout_depasse'):
@@ -785,15 +798,15 @@ def documents_importer_analyser():
 
                 try:
                     resultat_ia = analyser_document(
-                        chemin_absolu,
+                        cible_stockage,
                         types_attendus=types_attendus_ia,
                         famille_origine=origine,
                     )
                 except TypeError:
 
-                    resultat_ia = analyser_document(chemin_absolu)
+                    resultat_ia = analyser_document(cible_stockage)
             else:
-                resultat_ia = analyser_document(chemin_absolu)
+                resultat_ia = analyser_document(cible_stockage)
         except Exception as exc:  # noqa: BLE001
 
             from services.ia.gemma_import_client import _texte_erreur_appel_ollama  # noqa: PLC0415

@@ -125,20 +125,19 @@ def _flux_filtres(id_locataire=None, id_bien=None, id_societe=None,
         conditions.append("f.mois_facturation <= ?");  params.append(mois_fin)
     return "WHERE " + " AND ".join(conditions), params
 
+_TRIS_SQL_FLUX = {cle: cle for cle in (
+    'mois_facturation', 'identite_complete', 'adresse_complete', 'total_appele', 'total_encaisse_reel',
+    'solde_comptable', 'statut_paiement', 'id_locataire', 'date_encaissement',
+)}
+_TRIS_SQL_FLUX['id_societe'] = 'b.id_societe'
+
 def get_flux(id_locataire=None, id_bien=None, id_societe=None,
              statut=None, mois_debut=None, mois_fin=None,
              tri='mois_facturation', ordre='DESC',
              limit=None, offset=0):
     """Documentation retirée de la version publique."""
 
-    COLS_AUTORISEES = {
-        'mois_facturation', 'identite_complete', 'adresse_complete',
-        'id_societe', 'total_appele', 'total_encaisse_reel',
-        'solde_comptable', 'statut_paiement',
-        'id_locataire', 'date_encaissement',
-    }
-    if tri not in COLS_AUTORISEES:
-        tri = 'mois_facturation'
+    colonne = _TRIS_SQL_FLUX.get(tri, 'mois_facturation')
 
     ordre = 'ASC' if str(ordre).upper() == 'ASC' else 'DESC'
 
@@ -159,7 +158,7 @@ def get_flux(id_locataire=None, id_bien=None, id_societe=None,
         LEFT JOIN biens b      ON l.id_bien_affecte = b.id_bien
         LEFT JOIN societes s   ON b.id_societe = s.id_societe
         {where}
-        ORDER BY {tri} {ordre}, f.id_locataire
+        ORDER BY {colonne} {ordre}, f.id_locataire
         {limite_sql}
     """
     return fetchall(q, params)

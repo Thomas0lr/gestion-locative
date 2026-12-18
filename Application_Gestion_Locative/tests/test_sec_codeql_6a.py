@@ -777,10 +777,10 @@ def test_loyers_jetons_de_l_indice_memes_jetons():
         assert re.findall(nouveau, saisie) == re.findall(_ANCIENNE_LOYERS, saisie), repr(saisie)
     assert re.findall(nouveau, '1.2.3') == ['1.2', '3']
 
-_ANCIENNE_KBIS = re.compile(
+_REFERENCE_KBIS = re.compile(
     r'D[eé]nomination(?:\s+ou\s+raison\s+sociale)?\s*:?\s*([A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇ'
-    r'A-Z0-9][A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇA-Z0-9 \-\'.&]{0,79})'
-    r'|Raison\s+sociale\s*:?\s*([A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇA-Z0-9][A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇA-Z0-9 \-\'.&]{0,79})',
+    r'0-9][A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇ0-9 \-\'.&]{0,79})'
+    r'|Raison\s+sociale\s*:?\s*([A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇ0-9][A-ZÉÈÊËÀÂÙÛÜÎÏÔŒÆÇ0-9 \-\'.&]{0,79})',
     re.IGNORECASE,
 )
 
@@ -797,7 +797,7 @@ def test_recherche_denomination_kbis_memes_reconnaissances():
     from db.recherche import _PAT_DENOMINATION_KBIS as nouveau
     assert len(TEXTES_KBIS) >= 12
     for texte in TEXTES_KBIS:
-        anciens = [m.groups() for m in _ANCIENNE_KBIS.finditer(texte)]
+        anciens = [m.groups() for m in _REFERENCE_KBIS.finditer(texte)]
         nouveaux = [m.groups() for m in nouveau.finditer(texte)]
         assert nouveaux == anciens, repr(texte)
     assert nouveau.flags & re.IGNORECASE
